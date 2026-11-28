@@ -43,6 +43,26 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/test_smoke.py`
 - **Expected:** `3 passed`
 
+### MLflow tracking stack
+
+- **What it does:** runs an MLflow 3.18 tracking server backed by Postgres 16 in Docker, so
+  every experiment in later stages logs to one place. Run artifacts are saved in
+  `deploy/mlartifacts/`; the database lives in the `atlas_pgdata` volume and survives restarts.
+- **Run:** start Docker Desktop, then `make up`. Open http://localhost:5000 for the MLflow UI.
+  `make logs` follows the logs; `make down` stops the stack and keeps the data.
+- **Test:**
+  - `uv run pytest tests/test_deploy.py` checks the compose file, Makefile and `.env.example`
+    (no Docker needed).
+  - `uv run pytest -m integration` checks the running stack (needs `make up` first).
+- **Expected:**
+  - `docker compose -f deploy/docker-compose.yml ps` shows `postgres` as `running (healthy)` and
+    `mlflow` as `running` on port 5000.
+  - `uv run pytest tests/test_deploy.py` → `8 passed, 2 deselected`.
+  - `uv run pytest -m integration` → `2 passed`.
+
+> The backend URI is `postgresql+psycopg2://…`, not plain `postgresql://…`. The SQLAlchemy 2.1
+> in the MLflow image maps the plain form to the `psycopg` v3 driver, which isn't installed.
+
 ## Stage 1 — Local LLM
 
 ## Stage 2 — Ingestion and chunking

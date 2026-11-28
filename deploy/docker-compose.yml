@@ -1,0 +1,43 @@
+# Atlas tracking stack: MLflow server backed by Postgres.
+#   make up    -> http://localhost:5000
+# Credentials are local-dev only.
+name: atlas
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: mlflow
+      POSTGRES_PASSWORD: mlflow
+      POSTGRES_DB: mlflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mlflow -d mlflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    # The URI names the driver explicitly: SQLAlchemy 2.1 (in this image) maps a bare
+    # postgresql:// to psycopg v3, but we install psycopg2-binary.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        pip install --quiet --no-cache-dir psycopg2-binary &&
+        mlflow server --host 0.0.0.0 --port 5000
+        --backend-store-uri postgresql+psycopg2://mlflow:mlflow@postgres:5432/mlflow
+        --artifacts-destination /mlartifacts
+    volumes:
+      - ./mlartifacts:/mlartifacts
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
