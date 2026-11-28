@@ -4,13 +4,15 @@ version = "0.0.1"
 description = "Atlas: from a local open LLM to distributed RAG, fine-tuning, MCP and harness engineering."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
+]
 
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "pyyaml>=6.0.4",
     "respx>=0.23.1",
     "ruff>=0.17.6",
 ]

@@ -24,7 +24,7 @@ stage can be checked out, run and tested on its own.
 
 ## Running tests
 
-`uv run pytest` runs only the fast, offline unit tests. Tests that need more are marked and
+`make test` (same as `uv run pytest`) runs only the fast, offline unit tests; `make lint` runs ruff. Tests that need more are marked and
 skipped by default. Select them with `-m`:
 
 | Command | Runs tests that need |
@@ -62,6 +62,37 @@ skipped by default. Select them with `-m`:
 
 > The backend URI is `postgresql+psycopg2://…`, not plain `postgresql://…`. The SQLAlchemy 2.1
 > in the MLflow image maps the plain form to the `psycopg` v3 driver, which isn't installed.
+
+### Config
+
+- **What it does:** loads one typed config object per experiment (model, backend, prompt, seed,
+  optional retrieval settings) from YAML via `atlas.config.load_config`, validated with Pydantic.
+- **Example** ([configs/hello.yaml](configs/hello.yaml)):
+
+  ```yaml
+  experiment_name: hello
+  llm:
+    backend: fake
+    model: fake-1
+  prompt_id: v001_baseline
+  ```
+
+  Fields left out take their defaults: `seed: 42`, `llm.temperature: 0.0`, `llm.max_tokens: 512`.
+- **Environment variables:** any string can use `${VAR}` or `${VAR:-default}`, for example
+  `base_url: "${OLLAMA_URL:-http://localhost:11434}"`. `${VAR}` with no default fails if the
+  variable is unset.
+- **Overrides:** dotted `key=value` pairs are applied after interpolation and before validation.
+  Values are parsed as YAML, so `0.5` becomes a float, `7` an int and `true` a bool:
+
+  ```python
+  from atlas.config import load_config
+
+  cfg = load_config("configs/hello.yaml", ["llm.temperature=0.5", "seed=7"])
+  ```
+
+  On the command line this will be `--set llm.temperature=0.5`, wired in Commit 06.
+- **Test:** `uv run pytest tests/test_config.py`
+- **Expected:** `4 passed`
 
 ## Stage 1 — Local LLM
 

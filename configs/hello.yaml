@@ -1,0 +1,6 @@
+# Smallest possible experiment: a fake LLM, so it runs offline.
+experiment_name: hello
+llm:
+  backend: fake
+  model: fake-1
+prompt_id: v001_baseline
