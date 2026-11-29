@@ -4,8 +4,8 @@
       backend: fake      # -> get_llm(cfg.llm) returns a FakeLLM
       model: fake-1
 
-Registered: "fake" (tests), "ollama". Later commits add more ("llamacpp", "vllm", ...)
-with @register("name").
+Registered: "fake" (tests), "ollama", "llamacpp". Later commits add more with
+@register("name").
 """
 
 # Read type hints lazily, as in the other atlas modules.
@@ -51,6 +51,20 @@ def _build_ollama(cfg: LLMConfig) -> LLMClient:
     return OllamaClient(
         model=cfg.model,
         base_url=cfg.base_url or DEFAULT_BASE_URL,  # None in the config -> Ollama's default
+        temperature=cfg.temperature,
+        max_tokens=cfg.max_tokens,
+        **cfg.extra,
+    )
+
+
+@register("llamacpp")
+def _build_llamacpp(cfg: LLMConfig) -> LLMClient:
+    """LlamaCppClient; base_url defaults to http://localhost:8080/v1."""
+    from atlas.llm.llamacpp import DEFAULT_BASE_URL, LlamaCppClient
+
+    return LlamaCppClient(
+        model=cfg.model,
+        base_url=cfg.base_url or DEFAULT_BASE_URL,
         temperature=cfg.temperature,
         max_tokens=cfg.max_tokens,
         **cfg.extra,

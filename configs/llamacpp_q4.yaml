@@ -1,0 +1,12 @@
+# The fast model as a 4-bit GGUF in llama.cpp. Start the server first:
+#   llama-server -m models/Llama-3.2-3B-Instruct-Q4_K_M.gguf --port 8080
+# Run: make run CONFIG=configs/llamacpp_q4.yaml
+experiment_name: llamacpp
+llm:
+  backend: llamacpp
+  # A label only: llama-server answers with whichever model it was started with.
+  model: "${LLAMACPP_MODEL:-Llama-3.2-3B-Instruct-Q4_K_M}"
+  base_url: "${LLAMACPP_URL:-http://localhost:8080/v1}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v001_baseline

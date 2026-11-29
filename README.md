@@ -260,6 +260,29 @@ skipped by default. Select them with `-m`:
     model pulled.
 - **Expected:** unit `2 passed, 1 deselected`; integration `1 passed, 2 deselected`.
 
+### llama.cpp backend
+
+- **What it does:** `backend: llamacpp` runs quantized GGUF models in `llama-server`, which
+  speaks the OpenAI Chat Completions API. The shared client, `atlas.llm.openai_compat`, is
+  plain httpx (no openai SDK) and is reused by the vLLM backend.
+- **Install llama.cpp:** download a prebuilt release from
+  https://github.com/ggml-org/llama.cpp/releases (Windows: `winget install llama.cpp`), or
+  build it yourself with `cmake -B build && cmake --build build --config Release`.
+- **Get the models:** `scripts/get_gguf.sh <hf-repo-id>` downloads the Q4_K_M and Q8_0 files
+  into `models/` (gitignored). Run it from Git Bash on Windows, for example
+  `scripts/get_gguf.sh bartowski/Llama-3.2-3B-Instruct-GGUF`.
+- **Serve and run:**
+
+  ```bash
+  llama-server -m models/Llama-3.2-3B-Instruct-Q4_K_M.gguf --port 8080
+  make run CONFIG=configs/llamacpp_q4.yaml     # or configs/llamacpp_q8.yaml with the Q8_0 file
+  ```
+
+- **Test:**
+  - `uv run pytest tests/llm/test_openai_compat.py` for the unit tests (respx).
+  - `uv run pytest tests/llm/test_openai_compat.py -m integration` with llama-server running.
+- **Expected:** unit `3 passed, 1 deselected`; integration `1 passed, 3 deselected`.
+
 ## Stage 2 — Ingestion and chunking
 
 ## Stage 3 — RAG v1
