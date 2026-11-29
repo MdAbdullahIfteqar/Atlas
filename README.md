@@ -94,6 +94,43 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/test_config.py`
 - **Expected:** `4 passed`
 
+### Prompt registry
+
+- **What it does:** keeps prompts in versioned YAML files under `prompts/`. Each loaded prompt
+  carries a content hash (the first 12 hex characters of the SHA-256 of system + template), so
+  every result can be traced to the exact wording that produced it.
+- **File format** ([prompts/v001_baseline.yaml](prompts/v001_baseline.yaml)):
+
+  ```yaml
+  id: v001_baseline        # unique across all files; same as the file name
+  version: 1.0.0           # major.minor.patch
+  description: Baseline biomedical QA prompt, the question with no extra instructions.
+  system: You are a helpful biomedical research assistant.   # optional
+  template: "{question}"   # user message; {name} placeholders are filled by render()
+  ```
+
+  Write literal braces in a template as `{{` and `}}`.
+- **Naming rule:** files are named `vNNN_name.yaml` (for example `v002_cot.yaml`), and the file
+  name matches the `id`. Never edit a released prompt: add a new version instead, so earlier
+  results stay comparable.
+- **Use it:**
+
+  ```python
+  from atlas.prompts import list_prompts, load_prompt
+
+  list_prompts()                       # ['v001_baseline']
+  p = load_prompt("v001_baseline")
+  p.hash                               # 12-character content hash, logged with each run
+  p.render(question="What is insulin?")
+  # [{'role': 'system', 'content': 'You are a helpful biomedical research assistant.'},
+  #  {'role': 'user', 'content': 'What is insulin?'}]
+  ```
+
+  A missing placeholder raises `KeyError` naming it; two files with the same `id` raise
+  `ValueError`.
+- **Test:** `uv run pytest tests/test_prompts.py`
+- **Expected:** `4 passed`
+
 ## Stage 1 — Local LLM
 
 ## Stage 2 — Ingestion and chunking
