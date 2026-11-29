@@ -1,0 +1,69 @@
+# Atlas tracking stack: an MLflow server that stores its data in Postgres.
+#   make up    -> starts both containers; MLflow UI at http://localhost:5000
+#   make down  -> stops them (data is kept in the pgdata volume)
+# Credentials are for local development only.
+
+# Project name: containers are called atlas-postgres-1 and atlas-mlflow-1,
+# and the volume atlas_pgdata.
+name: atlas
+
+services:
+  # Postgres holds MLflow's metadata: experiments, runs, params, metrics, tags.
+  postgres:
+    image: postgres:16
+    # On first start, the image creates this user and database.
+    environment:
+      POSTGRES_USER: mlflow
+      POSTGRES_PASSWORD: mlflow
+      POSTGRES_DB: mlflow
+    # The database files live in a named volume, so they survive `make down` and restarts.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Docker marks the container "healthy" once Postgres accepts connections.
+    # The mlflow service waits for that before starting.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mlflow -d mlflow"]
+      interval: 5s      # check every 5 s
+      timeout: 5s       # each check may take up to 5 s
+      retries: 10       # after 10 failed checks in a row, report "unhealthy"
+    # Restart after a crash or a reboot, unless you stopped it yourself.
+    restart: unless-stopped
+
+  # MLflow tracking server: the UI and REST API that experiments log to.
+  mlflow:
+    # Pinned tag, so an upgrade never happens by surprise.
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    # Start only after the Postgres healthcheck passes.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Run the command through a shell so `&&` chains the two steps.
+    entrypoint: ["/bin/sh", "-c"]
+    # `>-` folds the lines below into a single line. No comments inside it: they would become
+    # part of the command.
+    #   1. pip install psycopg2-binary: the Postgres driver, which the image doesn't include.
+    #   2. mlflow server:
+    #      --host 0.0.0.0           listen on all interfaces, so the port mapping works
+    #      --port 5000              the port inside the container
+    #      --backend-store-uri      metadata DB. "postgres" is the service name on the Docker
+    #                               network. "+psycopg2" names the driver explicitly: the
+    #                               SQLAlchemy 2.1 in this image maps a bare postgresql:// to
+    #                               psycopg v3, which isn't installed.
+    #      --artifacts-destination  where artifact files (models, plots, files) are stored
+    command:
+      - >-
+        pip install --quiet --no-cache-dir psycopg2-binary &&
+        mlflow server --host 0.0.0.0 --port 5000
+        --backend-store-uri postgresql+psycopg2://mlflow:mlflow@postgres:5432/mlflow
+        --artifacts-destination /mlartifacts
+    # Artifacts land in deploy/mlartifacts/ on your disk (gitignored).
+    volumes:
+      - ./mlartifacts:/mlartifacts
+    # host_port:container_port. Opens http://localhost:5000 on your machine.
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+
+# Named volumes managed by Docker (`docker volume ls` shows atlas_pgdata).
+volumes:
+  pgdata:

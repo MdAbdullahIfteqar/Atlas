@@ -1,0 +1,13 @@
+# Atlas — rules for every change
+- Python 3.11, uv for dependencies (`uv add <pkg>`), package code in `atlas/`, tests in `tests/` mirroring `atlas/`.
+- Every new public function/class gets type hints and a one-line docstring.
+- Heavy libraries (torch, transformers, vllm, faiss, chromadb, pymilvus, weaviate, pinecone, ragas, deepeval, trulens) are imported lazily inside functions/constructors, so `import atlas` stays fast.
+- Config comes from YAML via `atlas.config.load_config`; never hard-code model names, URLs or keys. Secrets come from `.env`.
+- Tests: pytest. Default tests are fast, offline unit tests. Mark anything else:
+  `@pytest.mark.integration` (needs Docker services), `@pytest.mark.gpu` (needs a GPU),
+  `@pytest.mark.network` (needs internet/API keys), `@pytest.mark.slow` (downloads small models, >10 s).
+- Unit tests never call real LLMs or the network: use `FakeLLM`, respx/httpx mocks, tiny fixtures in `tests/fixtures/`.
+- The eval test split in `data/eval/` is read-only. Never train on it, never edit it.
+- Every experiment run logs to MLflow through `atlas.tracking.start_run`.
+- Keep changes scoped to the commit described. Don't refactor unrelated code.
+- After changes, run `make lint` and `make test` and fix failures before finishing.

@@ -1,0 +1,15 @@
+# Released prompt: never edit it. To change the wording, add a new file such as
+# v002_<name>.yaml with a new id and version. Results logged with this prompt's hash
+# stay comparable.
+
+# Unique across all prompt files; matches this file's name (v001_baseline.yaml).
+id: v001_baseline
+# Semantic version major.minor.patch. YAML reads 1.0.0 as text (it isn't a valid number).
+version: 1.0.0
+# Optional one-line summary.
+description: Baseline biomedical QA prompt, the question with no extra instructions.
+# Optional system message, sent first and used as written (no placeholders filled).
+system: You are a helpful biomedical research assistant.
+# User message. {question} is filled in by Prompt.render(question=...).
+# The quotes matter: an unquoted {question} would be read as a YAML mapping, not text.
+template: "{question}"

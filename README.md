@@ -1,2 +1,221 @@
 # Atlas
-Rag and LLM finetuning
+
+## Overview
+
+Atlas is a staged project that grows a small local open LLM into a distributed RAG system with
+fine-tuned models and tool-using agents. It is built in 14 stages, each tagged in git, so every
+stage can be checked out, run and tested on its own.
+
+## Setup
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
+   (Windows: `winget install --id astral-sh.uv -e`).
+2. Install dependencies (uv creates `.venv` with Python 3.11, pinned in `.python-version`):
+
+   ```bash
+   uv sync
+   ```
+
+3. Create your local env file and fill in the keys you need:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+## Running tests
+
+`make test` (same as `uv run pytest`) runs only the fast, offline unit tests; `make lint` runs ruff. Tests that need more are marked and
+skipped by default. Select them with `-m`:
+
+| Command | Runs tests that need |
+|---|---|
+| `uv run pytest -m integration` | Docker services |
+| `uv run pytest -m gpu` | a GPU |
+| `uv run pytest -m network` | internet access or API keys |
+| `uv run pytest -m slow` | small model downloads or more than 10 s |
+
+## Stage 0 — Project skeleton and tracking
+
+### Repo skeleton
+
+- **What it does:** creates the folder layout, `pyproject.toml`, lint and pytest config, and `CLAUDE.md`.
+- **Run:** `uv sync`
+- **Test:** `uv run pytest tests/test_smoke.py`
+- **Expected:** `3 passed`
+
+### MLflow tracking stack
+
+- **What it does:** runs an MLflow 3.18 tracking server backed by Postgres 16 in Docker, so
+  every experiment in later stages logs to one place. Run artifacts are saved in
+  `deploy/mlartifacts/`; the database lives in the `atlas_pgdata` volume and survives restarts.
+- **Run:** start Docker Desktop, then `make up`. Open http://localhost:5000 for the MLflow UI.
+  `make logs` follows the logs; `make down` stops the stack and keeps the data.
+- **Test:**
+  - `uv run pytest tests/test_deploy.py` checks the compose file, Makefile and `.env.example`
+    (no Docker needed).
+  - `uv run pytest -m integration` checks the running stack (needs `make up` first).
+- **Expected:**
+  - `docker compose -f deploy/docker-compose.yml ps` shows `postgres` as `running (healthy)` and
+    `mlflow` as `running` on port 5000.
+  - `uv run pytest tests/test_deploy.py` → `8 passed, 2 deselected`.
+  - `uv run pytest -m integration` → `2 passed`.
+
+> The backend URI is `postgresql+psycopg2://…`, not plain `postgresql://…`. The SQLAlchemy 2.1
+> in the MLflow image maps the plain form to the `psycopg` v3 driver, which isn't installed.
+
+### Config
+
+- **What it does:** loads one typed config object per experiment (model, backend, prompt, seed,
+  optional retrieval settings) from YAML via `atlas.config.load_config`, validated with Pydantic.
+- **Example** ([configs/hello.yaml](configs/hello.yaml)):
+
+  ```yaml
+  experiment_name: hello
+  llm:
+    backend: fake
+    model: fake-1
+  prompt_id: v001_baseline
+  ```
+
+  Fields left out take their defaults: `seed: 42`, `llm.temperature: 0.0`, `llm.max_tokens: 512`.
+- **Environment variables:** any string can use `${VAR}` or `${VAR:-default}`, for example
+  `base_url: "${OLLAMA_URL:-http://localhost:11434}"`. `${VAR}` with no default fails if the
+  variable is unset.
+- **Overrides:** dotted `key=value` pairs are applied after interpolation and before validation.
+  Values are parsed as YAML, so `0.5` becomes a float, `7` an int and `true` a bool:
+
+  ```python
+  from atlas.config import load_config
+
+  cfg = load_config("configs/hello.yaml", ["llm.temperature=0.5", "seed=7"])
+  ```
+
+  On the command line this will be `--set llm.temperature=0.5`, wired in Commit 06.
+- **Test:** `uv run pytest tests/test_config.py`
+- **Expected:** `4 passed`
+
+### Prompt registry
+
+- **What it does:** keeps prompts in versioned YAML files under `prompts/`. Each loaded prompt
+  carries a content hash (the first 12 hex characters of the SHA-256 of system + template), so
+  every result can be traced to the exact wording that produced it.
+- **File format** ([prompts/v001_baseline.yaml](prompts/v001_baseline.yaml)):
+
+  ```yaml
+  id: v001_baseline        # unique across all files; same as the file name
+  version: 1.0.0           # major.minor.patch
+  description: Baseline biomedical QA prompt, the question with no extra instructions.
+  system: You are a helpful biomedical research assistant.   # optional
+  template: "{question}"   # user message; {name} placeholders are filled by render()
+  ```
+
+  Write literal braces in a template as `{{` and `}}`.
+- **Naming rule:** files are named `vNNN_name.yaml` (for example `v002_cot.yaml`), and the file
+  name matches the `id`. Never edit a released prompt: add a new version instead, so earlier
+  results stay comparable.
+- **Use it:**
+
+  ```python
+  from atlas.prompts import list_prompts, load_prompt
+
+  list_prompts()  # ['v001_baseline']
+  p = load_prompt("v001_baseline")
+  p.hash  # 12-character content hash, logged with each run
+  p.render(question="What is insulin?")
+  # [{'role': 'system', 'content': 'You are a helpful biomedical research assistant.'},
+  #  {'role': 'user', 'content': 'What is insulin?'}]
+  ```
+
+  A missing placeholder raises `KeyError` naming it; two files with the same `id` raise
+  `ValueError`.
+- **Test:** `uv run pytest tests/test_prompts.py`
+- **Expected:** `4 passed`
+
+### Experiment tracking
+
+- **What it does:** `atlas.tracking.start_run` opens an MLflow run for a config, and
+  `log_metrics` / `log_artifact` record results in it.
+- **Use it:**
+
+  ```python
+  from atlas.config import load_config
+  from atlas.tracking import log_artifact, log_metrics, start_run
+
+  cfg = load_config("configs/hello.yaml")
+  with start_run(cfg, run_name="first-try") as run:
+      log_metrics({"accuracy": 0.81})
+      log_artifact("outputs/answers.jsonl")
+  print(run.info.run_id)
+  ```
+
+- **Logged automatically:**
+  - **Params:** the whole config with flattened keys, such as `llm.backend`, `llm.model`,
+    `llm.temperature`, `seed` and `prompt_id`.
+  - **Tags:** `git_commit` (the `HEAD` sha, or `unknown` outside git), `git_dirty`
+    (`true` if there are uncommitted changes), `prompt_id` and `prompt_hash`.
+- **Where runs go:** `MLFLOW_TRACKING_URI` (`http://localhost:5000` in `.env.example`, the
+  Docker stack). When it isn't set, runs go to a local `./mlruns` folder. MLflow 3.18 refuses
+  folder (`file:`) stores unless `MLFLOW_ALLOW_FILE_STORE=true`, so `start_run` sets that for
+  `file:` URIs. A SQLite store isn't used because Windows Application Control blocks
+  SQLAlchemy's compiled extension on this machine.
+- **Weights & Biases (optional):** install it with `uv add wandb`, then set `WANDB_PROJECT` and
+  `WANDB_API_KEY` in `.env`. The same config and metrics are mirrored to W&B. With
+  `WANDB_PROJECT` unset, W&B is skipped.
+- **Test:** `uv run pytest tests/test_tracking.py` (uses a temporary file store, no server)
+- **Expected:** `2 passed`
+
+### Running an experiment
+
+- **What it does:** `atlas run` loads a config, opens an MLflow run, logs `hello=1` and prints
+  the run id. Stage 1 replaces `hello` with real LLM calls.
+- **Run:**
+
+  ```bash
+  make run CONFIG=configs/hello.yaml
+  uv run atlas run --config configs/hello.yaml --set seed=3 --set llm.temperature=0.5
+  ```
+
+  To log to the Docker stack, run `make up` and set `MLFLOW_TRACKING_URI=http://localhost:5000`
+  in your shell first. Otherwise runs go to `./mlruns`.
+- **Makefile targets:**
+
+  | Target | Does |
+  |---|---|
+  | `make install` | `uv sync`: create `.venv` and install from `uv.lock` |
+  | `make lint` | `ruff check .` and `ruff format --check .` |
+  | `make test` | fast offline unit tests |
+  | `make test-all` | every test, marked ones included (`pytest -m ""`) |
+  | `make run CONFIG=…` | `atlas run --config …` (default `configs/hello.yaml`) |
+  | `make up` / `down` / `logs` | start, stop and follow the MLflow + Postgres stack |
+
+- **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs `make lint` and `make test`
+  on every push and pull request.
+- **Test:** `uv run pytest tests/test_cli.py`
+- **Expected:** `3 passed`. `make run` prints `run_id: <32 hex characters>`, and with the stack
+  up the run shows under the `hello` experiment at http://localhost:5000.
+
+## Stage 1 — Local LLM
+
+## Stage 2 — Ingestion and chunking
+
+## Stage 3 — RAG v1
+
+## Stage 4 — Hybrid search and vector DB bake-off
+
+## Stage 5 — Eval harness
+
+## Stage 6 — LoRA
+
+## Stage 7 — QLoRA
+
+## Stage 8 — Comparison and serving
+
+## Stage 9 — Tools and guardrails
+
+## Stage 10 — MCP
+
+## Stage 11 — LangGraph agent
+
+## Stage 12 — Distributed deployment
+
+## Stage 13 — Harness engineering
