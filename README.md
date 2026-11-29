@@ -196,6 +196,43 @@ skipped by default. Select them with `-m`:
 
 ## Stage 1 — Local LLM
 
+### LLM interface
+
+- **What it does:** every model backend implements one interface, `atlas.llm.base.LLMClient`, so
+  the code that uses a model never depends on which model it is.
+- **Shape:**
+
+  ```python
+  class LLMClient(ABC):
+      def generate(self, messages: Sequence[ChatMessage], **params) -> GenerationResult: ...
+      def stream(self, messages: Sequence[ChatMessage], **params) -> Iterator[str]: ...
+
+      # stream() defaults to yielding generate().text once; real backends stream tokens
+
+
+  ChatMessage(role, content)  # role: "system" | "user" | "assistant" | "tool"
+  GenerationResult(text, backend, model, prompt_tokens, completion_tokens, latency_s, ttft_s)
+  ```
+
+- **Pick a backend in YAML:** `llm.backend` selects it and `get_llm(cfg.llm)` builds it:
+
+  ```python
+  from atlas.config import load_config
+  from atlas.llm.base import ChatMessage
+  from atlas.llm.factory import get_llm
+
+  llm = get_llm(load_config("configs/hello.yaml").llm)  # backend: fake
+  llm.generate([ChatMessage("user", "ping")]).text  # 'ping' (echo)
+  ```
+
+  An unknown backend raises `ValueError` listing the registered ones.
+- **`fake` backend (for tests):** `FakeLLM(responses=[...], echo=False, delay_s=0.0)` returns the
+  responses in turn, wrapping around. With `echo=True`, or with no responses, it repeats the
+  last user message. Tokens are counted by whitespace. In YAML, set its options under
+  `llm.extra`, e.g. `extra: {responses: ["a", "b"]}`.
+- **Test:** `uv run pytest tests/llm/test_base.py`
+- **Expected:** `4 passed`
+
 ## Stage 2 — Ingestion and chunking
 
 ## Stage 3 — RAG v1

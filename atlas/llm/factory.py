@@ -1,0 +1,53 @@
+"""Backend registry: maps llm.backend names from the config to functions that build a client.
+
+    llm:
+      backend: fake      # -> get_llm(cfg.llm) returns a FakeLLM
+      model: fake-1
+
+Later stages add entries ("ollama", "vllm", ...) with @register("name").
+"""
+
+# Read type hints lazily, as in the other atlas modules.
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from atlas.config import LLMConfig
+from atlas.llm.base import LLMClient
+
+# A builder takes the llm config section and returns a ready client.
+Builder = Callable[[LLMConfig], LLMClient]
+
+# Backend name -> builder. Filled in by @register below.
+REGISTRY: dict[str, Builder] = {}
+
+
+def register(name: str) -> Callable[[Builder], Builder]:
+    """Decorator that adds a builder to REGISTRY under `name`."""
+
+    def decorator(builder: Builder) -> Builder:
+        REGISTRY[name] = builder
+        return builder  # return it unchanged, so the function still works on its own
+
+    return decorator
+
+
+@register("fake")
+def _build_fake(cfg: LLMConfig) -> LLMClient:
+    """FakeLLM; llm.extra can set responses, echo and delay_s, e.g. extra: {echo: true}."""
+    # Import inside the builder: each backend's module (and its heavy libraries, for real
+    # backends) is only loaded when that backend is actually used.
+    from atlas.llm.fake import FakeLLM
+
+    return FakeLLM(model=cfg.model, **cfg.extra)
+
+
+def get_llm(cfg: LLMConfig) -> LLMClient:
+    """Build the client for cfg.backend; raise ValueError listing the known backends if unknown."""
+    try:
+        builder = REGISTRY[cfg.backend]
+    except KeyError:
+        known = ", ".join(sorted(REGISTRY))
+        # `from None`: hide the internal KeyError, the ValueError already says everything.
+        raise ValueError(f"unknown llm backend {cfg.backend!r}; registered: {known}") from None
+    return builder(cfg)
