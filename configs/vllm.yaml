@@ -1,0 +1,13 @@
+# The main model served by vLLM. Start the server first (GPU needed):
+#   scripts/serve_vllm.sh meta-llama/Llama-3.1-8B-Instruct
+# Run: make run CONFIG=configs/vllm.yaml
+experiment_name: vllm
+llm:
+  backend: vllm
+  # Must match the model the server was started with (vLLM checks the name).
+  model: "${VLLM_MODEL:-meta-llama/Llama-3.1-8B-Instruct}"
+  base_url: "${VLLM_URL:-http://localhost:8000/v1}"
+  temperature: 0.0
+  max_tokens: 512
+  # extra: {lora_name: pubmed-lora}   # Stage 8: answer with a served LoRA adapter
+prompt_id: v001_baseline

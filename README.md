@@ -308,6 +308,26 @@ skipped by default. Select them with `-m`:
 - **Expected:** `2 passed`. The tiny model's text is random, so only the result's shape is
   checked.
 
+### vLLM backend
+
+- **What it does:** `backend: vllm` sends requests to vLLM's OpenAI-compatible server. vLLM
+  batches concurrent requests on the GPU, so it gives the highest throughput. Setting
+  `lora_name` (Stage 8) sends an adapter's name as the model, so that adapter answers.
+- **Requirements:** an NVIDIA GPU with enough memory for the model (an 8B model in bf16 needs
+  about 16 GB plus KV cache), on Linux or WSL2. Install vLLM separately with `uv pip install vllm`.
+- **Serve and run:**
+
+  ```bash
+  scripts/serve_vllm.sh meta-llama/Llama-3.1-8B-Instruct   # port 8000, max length 4096
+  make run CONFIG=configs/vllm.yaml
+  ```
+
+- **Test:**
+  - `uv run pytest tests/llm/test_vllm.py` for the unit tests (respx).
+  - `uv run pytest tests/llm/test_vllm.py -m "gpu and integration"` sends 8 concurrent calls
+    to a running server.
+- **Expected:** unit `2 passed, 1 deselected`; GPU `1 passed, 2 deselected`.
+
 ## Stage 2 — Ingestion and chunking
 
 ## Stage 3 — RAG v1
