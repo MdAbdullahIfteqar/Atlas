@@ -328,6 +328,41 @@ skipped by default. Select them with `-m`:
     to a running server.
 - **Expected:** unit `2 passed, 1 deselected`; GPU `1 passed, 2 deselected`.
 
+### Benchmark
+
+- **What it does:** `atlas bench` sends N requests from a thread pool at each concurrency level,
+  using 20 short prompts from [tests/fixtures/bench_prompts.txt](tests/fixtures/bench_prompts.txt).
+  For each level it measures:
+  - total time, requests/s and output tokens/s;
+  - latency p50 and p95;
+  - time to first token p50, for backends that really stream.
+- **Run** (start the backend's server first):
+
+  ```bash
+  uv run atlas bench --config configs/ollama.yaml       --concurrency 1,8,32 --requests 64
+  uv run atlas bench --config configs/llamacpp_q4.yaml  --concurrency 1,8,32 --requests 64
+  uv run atlas bench --config configs/llamacpp_q8.yaml  --concurrency 1,8,32 --requests 64
+  uv run atlas bench --config configs/vllm.yaml         --concurrency 1,8,32 --requests 64
+  ```
+
+- **Output:** a table in the terminal, plus `results/bench_<backend>.csv` with one row per level,
+  also stored as an artifact of the MLflow run. q4 and q8 both write `bench_llamacpp.csv`, so
+  rename the first one before running the second.
+- **Compare in MLflow:** each level is logged with `step = concurrency`. Select the `bench-*`
+  runs, click **Compare**, and plot `output_tokens_per_s` or `latency_p95_s`. The x-axis is
+  then the concurrency.
+- **Results** (fill in from the CSVs; memory = peak GPU/RAM use while serving):
+
+  | backend | tok/s @1 | tok/s @8 | tok/s @32 | p95 latency | memory |
+  |---|---|---|---|---|---|
+  | ollama | | | | | |
+  | llamacpp q4 | | | | | |
+  | llamacpp q8 | | | | | |
+  | vllm | | | | | |
+
+- **Test:** `uv run pytest tests/bench/test_throughput.py` uses FakeLLM with a 50 ms delay.
+- **Expected:** `3 passed`
+
 ## Stage 2 — Ingestion and chunking
 
 ## Stage 3 — RAG v1

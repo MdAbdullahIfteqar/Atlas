@@ -1,6 +1,7 @@
 """The `atlas` command line, built with Typer.
 
     atlas run --config configs/hello.yaml --set seed=3 --set llm.temperature=0.5
+    atlas bench --config configs/ollama.yaml --concurrency 1,8,32 --requests 64
 
 pyproject.toml registers this module's `app` as the console script "atlas", so after
 `uv sync` the command is available as `uv run atlas ...` (or `make run CONFIG=...`).
@@ -14,7 +15,7 @@ from typing import Annotated
 
 import typer
 
-from atlas.config import load_config
+from atlas.config import AtlasConfig, load_config
 from atlas.tracking import log_metrics, start_run
 
 # The app: Typer turns each decorated function into a subcommand, its type-hinted
@@ -60,6 +61,53 @@ def run(
 
     # The 32-hex-character MLflow run id: find the run in the UI or with MlflowClient.get_run.
     typer.echo(f"run_id: {active.info.run_id}")
+
+
+def _load_or_exit(config: Path, overrides: list[str] | None) -> AtlasConfig:
+    """Load the config, or print a readable error and exit 1 (shared by the commands below)."""
+    try:
+        return load_config(config, overrides or [])
+    except ValueError as exc:
+        typer.echo(f"Error: invalid config {config}: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command()
+def bench(
+    config: Annotated[
+        Path,
+        typer.Option("--config", "-c", exists=True, dir_okay=False, help="Experiment YAML."),
+    ],
+    concurrency: Annotated[
+        str, typer.Option(help="Comma-separated parallel request counts, e.g. 1,8,32.")
+    ] = "1,8,32",
+    requests: Annotated[int, typer.Option(help="Requests sent at each level.")] = 64,
+    out_dir: Annotated[Path, typer.Option(help="Where bench_<backend>.csv is written.")] = Path(
+        "results"
+    ),
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+) -> None:
+    """Measure tokens/s, latency and time to first token at each concurrency level."""
+    # Imported here, not at the top: `atlas --help` and `atlas run` don't need the benchmark.
+    from atlas.bench.throughput import run_benchmark
+
+    cfg = _load_or_exit(config, overrides)
+    try:
+        levels = [int(x) for x in concurrency.split(",") if x.strip()]  # "1,8,32" -> [1, 8, 32]
+    except ValueError as exc:
+        typer.echo(f"Error: --concurrency must look like 1,8,32, got {concurrency!r}", err=True)
+        raise typer.Exit(code=2) from exc
+
+    results = run_benchmark(cfg, levels, requests, out_dir=out_dir)
+    # One line per level, aligned like a small table.
+    for r in results:
+        ttft = f"{r.ttft_p50_s:.3f}s" if r.ttft_p50_s is not None else "n/a"
+        typer.echo(
+            f"concurrency {r.concurrency:>3}: {r.output_tokens_per_s:8.1f} tok/s  "
+            f"{r.requests_per_s:6.2f} req/s  p50 {r.latency_p50_s:.3f}s  "
+            f"p95 {r.latency_p95_s:.3f}s  ttft p50 {ttft}"
+        )
+    typer.echo(f"csv: {out_dir / f'bench_{cfg.llm.backend}.csv'}")
 
 
 # Lets `python -m atlas.cli run ...` work too.
