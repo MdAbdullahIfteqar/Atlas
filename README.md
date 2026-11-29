@@ -131,6 +131,39 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/test_prompts.py`
 - **Expected:** `4 passed`
 
+### Experiment tracking
+
+- **What it does:** `atlas.tracking.start_run` opens an MLflow run for a config, and
+  `log_metrics` / `log_artifact` record results in it.
+- **Use it:**
+
+  ```python
+  from atlas.config import load_config
+  from atlas.tracking import log_artifact, log_metrics, start_run
+
+  cfg = load_config("configs/hello.yaml")
+  with start_run(cfg, run_name="first-try") as run:
+      log_metrics({"accuracy": 0.81})
+      log_artifact("outputs/answers.jsonl")
+  print(run.info.run_id)
+  ```
+
+- **Logged automatically:**
+  - **Params:** the whole config with flattened keys, such as `llm.backend`, `llm.model`,
+    `llm.temperature`, `seed` and `prompt_id`.
+  - **Tags:** `git_commit` (the `HEAD` sha, or `unknown` outside git), `git_dirty`
+    (`true` if there are uncommitted changes), `prompt_id` and `prompt_hash`.
+- **Where runs go:** `MLFLOW_TRACKING_URI` (`http://localhost:5000` in `.env.example`, the
+  Docker stack). When it isn't set, runs go to a local `./mlruns` folder. MLflow 3.18 refuses
+  folder (`file:`) stores unless `MLFLOW_ALLOW_FILE_STORE=true`, so `start_run` sets that for
+  `file:` URIs. A SQLite store isn't used because Windows Application Control blocks
+  SQLAlchemy's compiled extension on this machine.
+- **Weights & Biases (optional):** install it with `uv add wandb`, then set `WANDB_PROJECT` and
+  `WANDB_API_KEY` in `.env`. The same config and metrics are mirrored to W&B. With
+  `WANDB_PROJECT` unset, W&B is skipped.
+- **Test:** `uv run pytest tests/test_tracking.py` (uses a temporary file store, no server)
+- **Expected:** `2 passed`
+
 ## Stage 1 — Local LLM
 
 ## Stage 2 — Ingestion and chunking
