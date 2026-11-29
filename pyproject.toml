@@ -11,6 +11,7 @@ requires-python = ">=3.11"          # .python-version pins 3.11 for development
 
 # Runtime dependencies: needed by code inside atlas/.
 dependencies = [
+    "datasets>=5.2.0",              # downloads Hugging Face datasets (PubMedQA, atlas/data/)
     "httpx>=0.29.0",                # HTTP client for model servers (Ollama, llama.cpp, vLLM)
     "mlflow>=3.18.0",               # experiment tracking client; same version as the server image
     "pydantic>=2.14.4",             # typed config models with validation (atlas/config.py)

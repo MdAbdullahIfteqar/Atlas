@@ -363,6 +363,29 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/bench/test_throughput.py` uses FakeLLM with a 50 ms delay.
 - **Expected:** `3 passed`
 
+### Dataset and frozen test split
+
+- **Source:** [PubMedQA](https://huggingface.co/datasets/qiaojin/PubMedQA) on Hugging Face. Each
+  question about a PubMed abstract is answered yes, no or maybe.
+  - `pqa_labeled`: 1,000 questions labelled by experts. This is our **test set**.
+  - `pqa_artificial`: about 211k automatically labelled questions, used as training data in
+    Stage 6.
+- **Schema** (`atlas.data.pubmedqa.normalize`):
+  `{id, question, contexts: [str], long_answer, final_decision: "yes" | "no" | "maybe"}`.
+- **Freeze the test split (once):** `uv run atlas data freeze-eval` writes
+  `data/eval/pubmedqa_test.jsonl` (1,000 rows, gitignored) and `data/eval/MANIFEST.json`
+  (`file`, `rows`, `sha256`, committed). It refuses to overwrite an existing file. Every
+  evaluation calls `assert_frozen()` first, which fails if the file's hash no longer matches the
+  manifest.
+- **Rule:** the test split is never edited and never trained on. If it's lost, run
+  `freeze-eval` again (after deleting the manifest) and check that the new sha256 matches the
+  committed one.
+- **Leakage check:** `uv run atlas data check-leakage --train <file.jsonl>` compares
+  questions after lowercasing and removing punctuation and extra spaces. It exits 1 and lists
+  the overlapping training ids if any question is also in the test set.
+- **Test:** `uv run pytest tests/data/test_pubmedqa.py` uses a 5-row made-up fixture.
+- **Expected:** `4 passed`
+
 ## Stage 2 — Ingestion and chunking
 
 ## Stage 3 — RAG v1

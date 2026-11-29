@@ -2,6 +2,8 @@
 
     atlas run --config configs/hello.yaml --set seed=3 --set llm.temperature=0.5
     atlas bench --config configs/ollama.yaml --concurrency 1,8,32 --requests 64
+    atlas data freeze-eval
+    atlas data check-leakage --train data/processed/train.jsonl
 
 pyproject.toml registers this module's `app` as the console script "atlas", so after
 `uv sync` the command is available as `uv run atlas ...` (or `make run CONFIG=...`).
@@ -108,6 +110,42 @@ def bench(
             f"p95 {r.latency_p95_s:.3f}s  ttft p50 {ttft}"
         )
     typer.echo(f"csv: {out_dir / f'bench_{cfg.llm.backend}.csv'}")
+
+
+# `atlas data ...`: a group of dataset commands. add_typer mounts a sub-app under a name.
+data_app = typer.Typer(help="Dataset commands.", no_args_is_help=True)
+app.add_typer(data_app, name="data")
+
+
+@data_app.command("freeze-eval")
+def data_freeze_eval() -> None:
+    """Download PubMedQA pqa_labeled and freeze it as data/eval/pubmedqa_test.jsonl (once)."""
+    from atlas.data.pubmedqa import freeze_eval
+
+    try:
+        path = freeze_eval()
+    except FileExistsError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    manifest = (path.parent / "MANIFEST.json").read_text(encoding="utf-8")
+    typer.echo(f"wrote {path}\n{manifest}")
+
+
+@data_app.command("check-leakage")
+def data_check_leakage(
+    train: Annotated[
+        Path, typer.Option(exists=True, dir_okay=False, help="Training rows (JSONL).")
+    ],
+) -> None:
+    """Fail (exit 1) if any training question also appears in the frozen test split."""
+    from atlas.data.pubmedqa import check_no_overlap, load_eval, read_jsonl
+
+    overlap = check_no_overlap(read_jsonl(train), load_eval())
+    if overlap:
+        shown = ", ".join(overlap[:20])  # don't flood the terminal
+        typer.echo(f"LEAKAGE: {len(overlap)} training rows are in the test set: {shown}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo("no overlap with the test split")
 
 
 # Lets `python -m atlas.cli run ...` work too.
