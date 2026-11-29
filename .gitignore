@@ -1,4 +1,6 @@
-# Python
+# Files git should never track.
+
+# Python bytecode, build output and tool caches (all regenerated automatically)
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -8,18 +10,21 @@ dist/
 .ruff_cache/
 .coverage
 htmlcov/
+# Virtual environment: rebuilt by `uv sync`
 .venv/
 
-# Secrets
+# Secrets: your real keys live in .env. Commit only .env.example.
 .env
 
-# Data and artefacts
-# (contents ignored; .gitkeep tracked so the folders exist in a fresh clone)
+# Data and artefacts: large, and reproducible from code
+# `dir/*` ignores the contents; `!dir/.gitkeep` keeps the empty folder so a fresh clone has it.
 data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
+# Local MLflow file store, and the artifacts the Docker MLflow server writes
 mlruns/
 deploy/mlartifacts/
+# Training outputs and model weight files (often several GB)
 outputs/
 *.gguf

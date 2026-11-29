@@ -1,6 +1,8 @@
-# Smallest possible experiment: a fake LLM, so it runs offline.
-experiment_name: hello
+# Smallest possible experiment. The "fake" backend returns canned text, so it runs offline
+# with no model. Load it with: atlas.config.load_config("configs/hello.yaml")
+experiment_name: hello        # MLflow experiment name
 llm:
-  backend: fake
+  backend: fake               # FakeLLM (added in a later commit)
   model: fake-1
-prompt_id: v001_baseline
+prompt_id: v001_baseline      # first prompt version
+# Not set here, so the defaults apply: seed 42, llm.temperature 0.0, llm.max_tokens 512

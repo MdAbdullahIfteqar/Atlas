@@ -1,42 +1,55 @@
+# Project definition, dependencies, and tool settings (pytest, ruff) all live in this one file.
+# Add dependencies with `uv add <pkg>` (runtime) or `uv add --dev <pkg>` (dev only) rather than
+# editing the lists by hand: uv also updates uv.lock so every machine installs the same versions.
+
 [project]
-name = "atlas"
-version = "0.0.1"
+name = "atlas"                      # package name: `import atlas`
+version = "0.0.1"                   # keep in sync with atlas/__init__.py (the smoke test checks it)
 description = "Atlas: from a local open LLM to distributed RAG, fine-tuning, MCP and harness engineering."
-readme = "README.md"
-requires-python = ">=3.11"
+readme = "README.md"                # long description; the build fails if this file is missing
+requires-python = ">=3.11"          # .python-version pins 3.11 for development
+
+# Runtime dependencies: needed by code inside atlas/.
 dependencies = [
-    "pydantic>=2.14.4",
-    "pyyaml>=6.0.4",
+    "pydantic>=2.14.4",             # typed config models with validation (atlas/config.py)
+    "pyyaml>=6.0.4",                # reads YAML config files
 ]
 
+# Dev-only dependencies: needed to test and lint, not to run Atlas.
 [dependency-groups]
 dev = [
-    "pytest>=9.2.0",
-    "pytest-cov>=7.1.0",
-    "respx>=0.23.1",
-    "ruff>=0.17.6",
+    "pytest>=9.2.0",                # test runner
+    "pytest-cov>=7.1.0",            # coverage reports: `uv run pytest --cov=atlas`
+    "respx>=0.23.1",                # mocks httpx HTTP calls so unit tests stay offline
+    "ruff>=0.17.6",                 # linter: `make lint`
 ]
 
+# How to build atlas into an installable package (uv does this when it syncs).
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["atlas"]
+packages = ["atlas"]                # the package code is the atlas/ folder
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests"]               # only look for tests in tests/
+# Registered markers. Tag a test with e.g. @pytest.mark.gpu; pytest warns on unknown markers.
 markers = [
     "integration: needs Docker services",
     "gpu: needs a GPU",
     "network: needs internet access or API keys",
     "slow: downloads small models or takes more than 10 s",
 ]
+# Added to every run: skip marked tests by default, so `uv run pytest` stays fast and offline.
+# Passing your own -m replaces this, e.g. `uv run pytest -m integration`.
 addopts = '-m "not integration and not gpu and not network and not slow"'
 
 [tool.ruff]
-line-length = 100
-target-version = "py311"
+line-length = 100                   # longest allowed line
+target-version = "py311"            # lets ruff suggest Python 3.11 syntax
 
 [tool.ruff.lint]
+# E = pycodestyle errors, F = pyflakes (unused/undefined names), I = import sorting,
+# UP = upgrade to modern syntax, B = bugbear (likely bugs)
 select = ["E", "F", "I", "UP", "B"]
