@@ -16,8 +16,8 @@ REPO_PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
 def test_render_baseline() -> None:
     """The baseline prompt renders to [system, user], with the question as the user message."""
     messages = load_prompt("v001_baseline").render(question="What is insulin?")
-    assert len(messages) == 2                                   # system + user
-    assert messages[0]["role"] == "system"                      # system comes first
+    assert len(messages) == 2  # system + user
+    assert messages[0]["role"] == "system"  # system comes first
     assert messages[1] == {"role": "user", "content": "What is insulin?"}
 
 
@@ -28,9 +28,7 @@ def test_render_missing_placeholder() -> None:
         load_prompt("v001_baseline").render()
 
 
-def test_hash_is_stable_and_tracks_content(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_hash_is_stable_and_tracks_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The same file always gives the same hash; editing the template changes it."""
     # Work on a copy in pytest's per-test temp folder, so the real prompt file is never touched.
     copy = tmp_path / "v001_baseline.yaml"
@@ -39,15 +37,15 @@ def test_hash_is_stable_and_tracks_content(
     monkeypatch.setattr(prompts, "PROMPTS_DIR", tmp_path)
 
     first = load_prompt("v001_baseline").hash
-    assert load_prompt("v001_baseline").hash == first     # stable across loads
-    assert len(first) == 12                                # first 12 hex chars of sha256
+    assert load_prompt("v001_baseline").hash == first  # stable across loads
+    assert len(first) == 12  # first 12 hex chars of sha256
 
     # Edit the template in the copy, "{question}" -> "Q: {question}", then reload.
     copy.write_text(
         copy.read_text(encoding="utf-8").replace('"{question}"', '"Q: {question}"'),
         encoding="utf-8",
     )
-    assert load_prompt("v001_baseline").hash != first     # content changed, so the hash changed
+    assert load_prompt("v001_baseline").hash != first  # content changed, so the hash changed
 
 
 def test_duplicate_ids_raise(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

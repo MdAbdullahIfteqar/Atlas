@@ -46,12 +46,12 @@ def flatten(data: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
     """Flatten nested dicts into dotted keys: {"llm": {"model": "x"}} -> {"llm.model": "x"}."""
     flat: dict[str, Any] = {}
     for key, value in data.items():
-        name = f"{prefix}{key}"                     # e.g. "llm." + "model"
+        name = f"{prefix}{key}"  # e.g. "llm." + "model"
         if isinstance(value, Mapping):
             # Go one level deeper. An empty dict (e.g. extra={}) adds nothing.
             flat.update(flatten(value, prefix=f"{name}."))
         else:
-            flat[name] = value                      # leaf value: str, number, bool, None, list
+            flat[name] = value  # leaf value: str, number, bool, None, list
     return flat
 
 
@@ -60,10 +60,10 @@ def _git(*args: str) -> str | None:
     try:
         result = subprocess.run(
             ["git", *args],
-            capture_output=True,    # keep git's output out of the console
-            text=True,              # decode stdout to str
-            check=True,             # non-zero exit (e.g. not a git repo) -> CalledProcessError
-            timeout=10,             # never hang a run on git
+            capture_output=True,  # keep git's output out of the console
+            text=True,  # decode stdout to str
+            check=True,  # non-zero exit (e.g. not a git repo) -> CalledProcessError
+            timeout=10,  # never hang a run on git
         )
     # OSError covers "git not installed" (FileNotFoundError); the other two are failures above.
     except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
@@ -73,11 +73,11 @@ def _git(*args: str) -> str | None:
 
 def git_tags() -> dict[str, str]:
     """Return {"git_commit": sha or "unknown", "git_dirty": "true"/"false"/"unknown"}."""
-    commit = _git("rev-parse", "HEAD")              # full 40-character sha of the checkout
+    commit = _git("rev-parse", "HEAD")  # full 40-character sha of the checkout
     # --porcelain prints one line per changed or untracked file; empty output = clean tree.
     status = _git("status", "--porcelain")
     if status is None:
-        dirty = "unknown"                           # git failed, so we can't tell
+        dirty = "unknown"  # git failed, so we can't tell
     else:
         dirty = "true" if status else "false"
     return {"git_commit": commit or "unknown", "git_dirty": dirty}
@@ -86,7 +86,7 @@ def git_tags() -> dict[str, str]:
 def _start_wandb(cfg: AtlasConfig, params: dict[str, Any], run_name: str | None) -> Any:
     """Open a W&B run if WANDB_PROJECT is set and wandb is installed; otherwise return None."""
     project = os.environ.get("WANDB_PROJECT")
-    if not project:                                 # unset or empty -> W&B off
+    if not project:  # unset or empty -> W&B off
         return None
     try:
         import wandb  # lazy and optional: not a dependency of Atlas
@@ -115,16 +115,16 @@ def start_run(cfg: AtlasConfig, run_name: str | None = None) -> Iterator[mlflow.
 
     # model_dump() turns the pydantic config into plain dicts, then flatten makes dotted keys.
     params = flatten(cfg.model_dump())
-    prompt = load_prompt(cfg.prompt_id)             # raises KeyError if the prompt doesn't exist
+    prompt = load_prompt(cfg.prompt_id)  # raises KeyError if the prompt doesn't exist
     tags = {**git_tags(), "prompt_id": prompt.id, "prompt_hash": prompt.hash}
 
     # mlflow.start_run ends the run when the block exits: FINISHED normally, FAILED on error.
     with mlflow.start_run(run_name=run_name) as run:
-        mlflow.log_params(params)                   # values are stored as strings
+        mlflow.log_params(params)  # values are stored as strings
         mlflow.set_tags(tags)
         _wandb_run = _start_wandb(cfg, params, run_name)
         try:
-            yield run                               # the caller's `with` body runs here
+            yield run  # the caller's `with` body runs here
         finally:
             # Always close W&B, even if the body raised, so the next run starts clean.
             if _wandb_run is not None:
@@ -134,7 +134,7 @@ def start_run(cfg: AtlasConfig, run_name: str | None = None) -> Iterator[mlflow.
 
 def log_metrics(metrics: Mapping[str, float], step: int | None = None) -> None:
     """Log metrics to the active MLflow run, and to W&B when it's on."""
-    mlflow.log_metrics(dict(metrics), step=step)    # step: e.g. the epoch; None = MLflow default
+    mlflow.log_metrics(dict(metrics), step=step)  # step: e.g. the epoch; None = MLflow default
     if _wandb_run is not None:
         _wandb_run.log(dict(metrics), step=step)
 

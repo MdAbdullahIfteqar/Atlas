@@ -65,7 +65,7 @@ def test_mlflow_image_is_pinned(services: dict[str, Any]) -> None:
     """The MLflow image uses an exact version tag, never "latest"."""
     image = services["mlflow"]["image"]
     assert image.startswith("ghcr.io/mlflow/mlflow:")
-    tag = image.split(":", 1)[1]                  # "ghcr.io/mlflow/mlflow:v3.18.0" -> "v3.18.0"
+    tag = image.split(":", 1)[1]  # "ghcr.io/mlflow/mlflow:v3.18.0" -> "v3.18.0"
     # fullmatch: the whole tag must look like 3.18.0 or v3.18.0
     assert tag != "latest" and re.fullmatch(r"v?\d+\.\d+\.\d+", tag), f"unpinned tag: {tag}"
 

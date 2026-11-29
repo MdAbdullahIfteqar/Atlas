@@ -1,0 +1,32 @@
+# GitHub Actions: lint and unit tests on every push and pull request.
+# Results show on the commit / PR page under "Checks". Marked tests (integration, gpu, network,
+# slow) are skipped here just like locally, so CI needs no Docker, GPU or API keys.
+name: CI
+
+on:
+  push:            # any branch
+  pull_request:    # PRs into any branch, e.g. stage-00-skeleton -> main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest         # Linux runner; GNU make and git come preinstalled
+    steps:
+      # Fetch the repo. Full history isn't needed: tracking only reads `git rev-parse HEAD`.
+      - uses: actions/checkout@v5
+
+      # Install uv, plus the Python version we pin (uv downloads it if the runner lacks it).
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+          enable-cache: true       # cache downloaded packages between runs, keyed on uv.lock
+
+      # --locked: fail if uv.lock is out of date with pyproject.toml instead of silently
+      # re-resolving, so CI installs exactly the versions committed in the lock file.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: make lint             # ruff check + ruff format --check
+
+      - name: Unit tests
+        run: make test             # fast offline tests only

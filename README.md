@@ -118,9 +118,9 @@ skipped by default. Select them with `-m`:
   ```python
   from atlas.prompts import list_prompts, load_prompt
 
-  list_prompts()                       # ['v001_baseline']
+  list_prompts()  # ['v001_baseline']
   p = load_prompt("v001_baseline")
-  p.hash                               # 12-character content hash, logged with each run
+  p.hash  # 12-character content hash, logged with each run
   p.render(question="What is insulin?")
   # [{'role': 'system', 'content': 'You are a helpful biomedical research assistant.'},
   #  {'role': 'user', 'content': 'What is insulin?'}]
@@ -163,6 +163,36 @@ skipped by default. Select them with `-m`:
   `WANDB_PROJECT` unset, W&B is skipped.
 - **Test:** `uv run pytest tests/test_tracking.py` (uses a temporary file store, no server)
 - **Expected:** `2 passed`
+
+### Running an experiment
+
+- **What it does:** `atlas run` loads a config, opens an MLflow run, logs `hello=1` and prints
+  the run id. Stage 1 replaces `hello` with real LLM calls.
+- **Run:**
+
+  ```bash
+  make run CONFIG=configs/hello.yaml
+  uv run atlas run --config configs/hello.yaml --set seed=3 --set llm.temperature=0.5
+  ```
+
+  To log to the Docker stack, run `make up` and set `MLFLOW_TRACKING_URI=http://localhost:5000`
+  in your shell first. Otherwise runs go to `./mlruns`.
+- **Makefile targets:**
+
+  | Target | Does |
+  |---|---|
+  | `make install` | `uv sync`: create `.venv` and install from `uv.lock` |
+  | `make lint` | `ruff check .` and `ruff format --check .` |
+  | `make test` | fast offline unit tests |
+  | `make test-all` | every test, marked ones included (`pytest -m ""`) |
+  | `make run CONFIG=…` | `atlas run --config …` (default `configs/hello.yaml`) |
+  | `make up` / `down` / `logs` | start, stop and follow the MLflow + Postgres stack |
+
+- **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs `make lint` and `make test`
+  on every push and pull request.
+- **Test:** `uv run pytest tests/test_cli.py`
+- **Expected:** `3 passed`. `make run` prints `run_id: <32 hex characters>`, and with the stack
+  up the run shows under the `hello` experiment at http://localhost:5000.
 
 ## Stage 1 — Local LLM
 

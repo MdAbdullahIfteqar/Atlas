@@ -17,8 +17,20 @@ SKELETON = [
     *(
         f"atlas/{pkg}"
         for pkg in (
-            "llm", "ingest", "embed", "stores", "retrieve", "rag", "finetune",
-            "tools", "guardrails", "agents", "mcp_servers", "eval", "bench", "data",
+            "llm",
+            "ingest",
+            "embed",
+            "stores",
+            "retrieve",
+            "rag",
+            "finetune",
+            "tools",
+            "guardrails",
+            "agents",
+            "mcp_servers",
+            "eval",
+            "bench",
+            "data",
         )
     ),
     "eval/reports",

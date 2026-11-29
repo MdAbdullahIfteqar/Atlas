@@ -28,23 +28,23 @@ _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 class LLMConfig(BaseModel):
     """Which model to call and how."""
 
-    backend: str                    # required: "fake", "ollama", "vllm", ...
-    model: str                      # required: the model name the backend knows, e.g. "qwen3:4b"
-    base_url: str | None = None     # server URL; None lets the backend use its default
-    temperature: float = 0.0        # 0.0 = deterministic, best for repeatable experiments
-    max_tokens: int = 512           # cap on the response length
-    extra: dict[str, Any] = {}      # backend-specific options (pydantic copies it per instance)
+    backend: str  # required: "fake", "ollama", "vllm", ...
+    model: str  # required: the model name the backend knows, e.g. "qwen3:4b"
+    base_url: str | None = None  # server URL; None lets the backend use its default
+    temperature: float = 0.0  # 0.0 = deterministic, best for repeatable experiments
+    max_tokens: int = 512  # cap on the response length
+    extra: dict[str, Any] = {}  # backend-specific options (pydantic copies it per instance)
 
 
 class AtlasConfig(BaseModel):
     """One experiment: model, prompt, seed and optional retrieval settings."""
 
-    experiment_name: str            # required: groups runs in MLflow
-    llm: LLMConfig                  # nested model, validated recursively
-    prompt_id: str                  # required: prompt version in prompts/, e.g. "v001_baseline"
-    seed: int = 42                  # random seed, for reproducible runs
-    retrieval: dict[str, Any] | None = None   # RAG settings; None = no retrieval (until Stage 3)
-    extra: dict[str, Any] = {}      # anything else an experiment needs
+    experiment_name: str  # required: groups runs in MLflow
+    llm: LLMConfig  # nested model, validated recursively
+    prompt_id: str  # required: prompt version in prompts/, e.g. "v001_baseline"
+    seed: int = 42  # random seed, for reproducible runs
+    retrieval: dict[str, Any] | None = None  # RAG settings; None = no retrieval (until Stage 3)
+    extra: dict[str, Any] = {}  # anything else an experiment needs
 
 
 def interpolate_env(value: Any, env: Mapping[str, str] | None = None) -> Any:
@@ -64,9 +64,9 @@ def interpolate_env(value: Any, env: Mapping[str, str] | None = None) -> Any:
     # Called by re.sub once for each ${...} found in the string; returns the replacement text.
     def _sub(match: re.Match[str]) -> str:
         name, default = match.group(1), match.group(2)
-        if name in env:             # variable is set: use its value (even if it's empty)
+        if name in env:  # variable is set: use its value (even if it's empty)
             return env[name]
-        if default is not None:     # unset, but the YAML gave a default
+        if default is not None:  # unset, but the YAML gave a default
             return default
         # Unset with no default: fail now rather than run an experiment with a blank setting.
         raise ValueError(f"environment variable {name} is not set and has no default")
@@ -89,7 +89,7 @@ def apply_overrides(data: dict[str, Any], overrides: list[str]) -> dict[str, Any
         node = data
         for part in parents:
             child = node.setdefault(part, {})
-            if not isinstance(child, dict):     # e.g. "seed.x=1" when seed is an int
+            if not isinstance(child, dict):  # e.g. "seed.x=1" when seed is an int
                 raise ValueError(f"cannot set {key!r}: {part!r} is not a mapping")
             node = child
 
@@ -107,7 +107,7 @@ def load_config(path: str | Path, overrides: list[str] | None = None) -> AtlasCo
     if not isinstance(data, dict):
         raise ValueError(f"{path}: top level must be a mapping")
 
-    data = interpolate_env(data)                    # step 2: ${VAR}
-    data = apply_overrides(data, overrides or [])   # step 3: key=value overrides
+    data = interpolate_env(data)  # step 2: ${VAR}
+    data = apply_overrides(data, overrides or [])  # step 3: key=value overrides
     # Check types and required fields; raises pydantic.ValidationError listing every problem.
     return AtlasConfig.model_validate(data)

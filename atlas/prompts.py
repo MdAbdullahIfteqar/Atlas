@@ -41,11 +41,11 @@ _SEMVER = re.compile(r"\d+\.\d+\.\d+")
 class Prompt:
     """One prompt version: optional system message plus a user template with {placeholders}."""
 
-    id: str                         # unique name, e.g. "v001_baseline"
-    version: str                    # semantic version, e.g. "1.0.0"
-    description: str                # one-line summary; "" if the file has none
-    system: str | None              # system message, or None for no system message
-    template: str                   # user message with {placeholders}, e.g. "{question}"
+    id: str  # unique name, e.g. "v001_baseline"
+    version: str  # semantic version, e.g. "1.0.0"
+    description: str  # one-line summary; "" if the file has none
+    system: str | None  # system message, or None for no system message
+    template: str  # user message with {placeholders}, e.g. "{question}"
     # init=False: not a constructor argument. It's computed from system + template in
     # __post_init__, so it always matches the content and can't be set wrong.
     hash: str = field(init=False)
@@ -81,7 +81,7 @@ class Prompt:
         # OpenAI-style chat messages: the format the Stage 1 LLM client will take.
         messages: list[dict[str, str]] = []
         if self.system:
-            messages.append({"role": "system", "content": self.system})   # used as written
+            messages.append({"role": "system", "content": self.system})  # used as written
         # str.format fills each {name} with kwargs[name]; extra kwargs are ignored.
         messages.append({"role": "user", "content": self.template.format(**kwargs)})
         return messages
@@ -98,14 +98,14 @@ def _parse(path: Path) -> Prompt:
     # str(): YAML would read a version written as 1.0 as a float, so turn it back into text
     # before checking it's X.Y.Z.
     version = str(data["version"])
-    if not _SEMVER.fullmatch(version):              # fullmatch: the whole string must match
+    if not _SEMVER.fullmatch(version):  # fullmatch: the whole string must match
         raise ValueError(f"{path.name}: version must look like 1.0.0, got {version!r}")
 
     return Prompt(
         id=str(data["id"]),
         version=version,
-        description=str(data.get("description", "")),   # optional, defaults to ""
-        system=data.get("system"),                       # optional, defaults to None
+        description=str(data.get("description", "")),  # optional, defaults to ""
+        system=data.get("system"),  # optional, defaults to None
         template=str(data["template"]),
     )
 
@@ -113,7 +113,7 @@ def _parse(path: Path) -> Prompt:
 def _load_all() -> dict[str, Prompt]:
     """Load every prompts/*.yaml, keyed by id; raise ValueError if two files share an id."""
     prompts: dict[str, Prompt] = {}
-    seen_in: dict[str, str] = {}            # id -> file name, for a helpful duplicate error
+    seen_in: dict[str, str] = {}  # id -> file name, for a helpful duplicate error
     # sorted(): read files in a fixed order. The glob only matches *.yaml, so .gitkeep is skipped.
     for path in sorted(PROMPTS_DIR.glob("*.yaml")):
         prompt = _parse(path)
@@ -129,7 +129,7 @@ def _load_all() -> dict[str, Prompt]:
 
 def list_prompts() -> list[str]:
     """All prompt ids, sorted."""
-    return sorted(_load_all())              # sorting a dict sorts its keys (the ids)
+    return sorted(_load_all())  # sorting a dict sorts its keys (the ids)
 
 
 def load_prompt(prompt_id: str) -> Prompt:
