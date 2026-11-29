@@ -283,6 +283,31 @@ skipped by default. Select them with `-m`:
   - `uv run pytest tests/llm/test_openai_compat.py -m integration` with llama-server running.
 - **Expected:** unit `3 passed, 1 deselected`; integration `1 passed, 3 deselected`.
 
+### Transformers backend
+
+- **What it does:** `backend: transformers` loads a Hugging Face model inside the Python process
+  with torch. It isn't the fastest option, but it's the code path fine-tuning uses. It can load
+  a LoRA adapter (`adapter_path`, Stage 6), and its token counts are exact.
+- **Install:** `uv sync --extra hf` installs torch, transformers and accelerate. They're optional,
+  so the default install stays small.
+- **Config** ([configs/transformers.yaml](configs/transformers.yaml)):
+
+  ```yaml
+  llm:
+    backend: transformers
+    model: "${HF_MODEL:-meta-llama/Llama-3.1-8B-Instruct}"
+    extra: {device: auto, dtype: auto} # bf16 on GPU, float32 on CPU
+  ```
+
+  If the tokenizer has a chat template it's used. Otherwise messages become `role: content` lines.
+- **Gated models:** Llama models need you to accept the licence on the Hugging Face model page
+  and set `HF_TOKEN` (a read token from https://huggingface.co/settings/tokens) in `.env` or
+  your shell.
+- **Test:** `uv run pytest tests/llm/test_transformers_backend.py -m slow` downloads a tiny random
+  model of a few MB.
+- **Expected:** `2 passed`. The tiny model's text is random, so only the result's shape is
+  checked.
+
 ## Stage 2 — Ingestion and chunking
 
 ## Stage 3 — RAG v1

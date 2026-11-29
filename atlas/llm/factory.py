@@ -4,7 +4,7 @@
       backend: fake      # -> get_llm(cfg.llm) returns a FakeLLM
       model: fake-1
 
-Registered: "fake" (tests), "ollama", "llamacpp". Later commits add more with
+Registered: "fake" (tests), "ollama", "llamacpp", "transformers". Later commits add more with
 @register("name").
 """
 
@@ -68,6 +68,16 @@ def _build_llamacpp(cfg: LLMConfig) -> LLMClient:
         temperature=cfg.temperature,
         max_tokens=cfg.max_tokens,
         **cfg.extra,
+    )
+
+
+@register("transformers")
+def _build_transformers(cfg: LLMConfig) -> LLMClient:
+    """TransformersClient; llm.extra can set device, dtype and adapter_path."""
+    from atlas.llm.transformers_backend import TransformersClient
+
+    return TransformersClient(
+        model=cfg.model, temperature=cfg.temperature, max_tokens=cfg.max_tokens, **cfg.extra
     )
 
 
