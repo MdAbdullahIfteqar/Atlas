@@ -233,6 +233,33 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/llm/test_base.py`
 - **Expected:** `4 passed`
 
+### Ollama backend
+
+- **What it does:** `backend: ollama` runs a local model through Ollama's REST API
+  (`POST /api/chat`). It returns token counts (`prompt_eval_count` / `eval_count`), and
+  `stream()` yields text as it's generated and records the time to first token.
+- **Install:** get Ollama from https://ollama.com/download (Windows: `winget install Ollama.Ollama`).
+  It runs in the background on http://localhost:11434.
+- **Pull the model:** `ollama pull llama3.2:3b` (about 2 GB). To use another model, set
+  `OLLAMA_MODEL`, and `OLLAMA_URL` for a server elsewhere.
+- **Run:** `make run CONFIG=configs/ollama.yaml` logs an MLflow run with this config. `atlas run`
+  doesn't call the model yet. To try the model directly:
+
+  ```python
+  from atlas.config import load_config
+  from atlas.llm.base import ChatMessage
+  from atlas.llm.factory import get_llm
+
+  llm = get_llm(load_config("configs/ollama.yaml").llm)
+  print(llm.generate([ChatMessage("user", "What is insulin?")]).text)
+  ```
+
+- **Test:**
+  - `uv run pytest tests/llm/test_ollama.py` for the unit tests (HTTP mocked with respx).
+  - `uv run pytest tests/llm/test_ollama.py -m integration` against a real Ollama with the
+    model pulled.
+- **Expected:** unit `2 passed, 1 deselected`; integration `1 passed, 2 deselected`.
+
 ## Stage 2 — Ingestion and chunking
 
 ## Stage 3 — RAG v1

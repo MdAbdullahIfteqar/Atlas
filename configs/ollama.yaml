@@ -1,0 +1,12 @@
+# The fast local model, served by Ollama. Pull it first: `ollama pull llama3.2:3b`.
+# Run: make run CONFIG=configs/ollama.yaml
+experiment_name: ollama
+llm:
+  backend: ollama
+  # Any model you've pulled; set OLLAMA_MODEL to switch without editing this file.
+  model: "${OLLAMA_MODEL:-llama3.2:3b}"
+  # Where `ollama serve` listens; set OLLAMA_URL for a server on another machine or port.
+  base_url: "${OLLAMA_URL:-http://localhost:11434}"
+  temperature: 0.0      # deterministic answers, so runs are repeatable
+  max_tokens: 512       # Ollama calls this num_predict
+prompt_id: v001_baseline
