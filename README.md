@@ -386,6 +386,37 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/data/test_pubmedqa.py` uses a 5-row made-up fixture.
 - **Expected:** `4 passed`
 
+### V0 baseline
+
+- **What it does:** answers the 1,000 frozen test questions with the base model and no
+  retrieval (closed-book). Every later variant is compared against this number.
+- **Run:**
+
+  ```bash
+  uv run atlas eval closed-book --config configs/vllm.yaml --workers 8
+  uv run atlas eval closed-book --config configs/ollama.yaml --limit 50   # quick smoke run
+  ```
+
+  It checks the test split's sha256 first, then uses prompt `v002_closed_book` (change it with
+  `--prompt`).
+- **Output:**
+  - `eval/reports/v0.md`: settings, metrics, and gold vs. predicted counts.
+  - `eval/reports/v0_predictions.jsonl`: one line per question with the gold label, the parsed
+    prediction and the full reply.
+  - An MLflow run `V0-closed-book`, tagged `variant=V0`, with `accuracy`, `macro_f1` and
+    `unparsed_rate`, and both files as artifacts.
+- **Answer parsing:** the last `Answer: yes|no|maybe` (any case) wins. Without one, the last
+  standalone yes/no/maybe word is used, and otherwise the reply counts as unparsed (wrong).
+  Macro-F1 averages yes, no and maybe equally, so the rare `maybe` class counts.
+- **Result:** V0 accuracy: __ / macro-F1: __
+- **Test:** `uv run pytest tests/eval/test_closed_book.py`
+- **Expected:** `7 passed` (5 parsing cases, scoring, and a FakeLLM run on the fixture).
+
+### Stage 1 exit criteria
+
+- [ ] Backend table under **Benchmark** filled in
+- [ ] V0 logged in MLflow (`variant=V0`), with the result line above filled in
+
 ## Stage 2 — Ingestion and chunking
 
 ## Stage 3 — RAG v1

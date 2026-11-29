@@ -4,6 +4,7 @@
     atlas bench --config configs/ollama.yaml --concurrency 1,8,32 --requests 64
     atlas data freeze-eval
     atlas data check-leakage --train data/processed/train.jsonl
+    atlas eval closed-book --config configs/vllm.yaml --limit 50
 
 pyproject.toml registers this module's `app` as the console script "atlas", so after
 `uv sync` the command is available as `uv run atlas ...` (or `make run CONFIG=...`).
@@ -146,6 +147,39 @@ def data_check_leakage(
         typer.echo(f"LEAKAGE: {len(overlap)} training rows are in the test set: {shown}", err=True)
         raise typer.Exit(code=1)
     typer.echo("no overlap with the test split")
+
+
+# `atlas eval ...`: evaluation commands.
+eval_app = typer.Typer(help="Evaluation commands.", no_args_is_help=True)
+app.add_typer(eval_app, name="eval")
+
+
+@eval_app.command("closed-book")
+def eval_closed_book(
+    config: Annotated[
+        Path,
+        typer.Option("--config", "-c", exists=True, dir_okay=False, help="Experiment YAML."),
+    ],
+    limit: Annotated[int | None, typer.Option(help="Only the first N questions.")] = None,
+    workers: Annotated[int, typer.Option(help="Questions sent in parallel.")] = 1,
+    prompt: Annotated[
+        str, typer.Option(help="Prompt id; replaces the config's prompt_id.")
+    ] = "v002_closed_book",
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+) -> None:
+    """V0: answer the frozen PubMedQA test questions with no retrieval, score, log to MLflow."""
+    import mlflow
+
+    from atlas.eval.closed_book import run_closed_book
+
+    cfg = _load_or_exit(config, overrides)
+    # Backend configs default to the plain v001 prompt; V0 needs the "Answer: X" prompt. The
+    # replaced prompt_id is what gets logged, so the run records the prompt actually used.
+    cfg = cfg.model_copy(update={"prompt_id": prompt})
+    metrics = run_closed_book(cfg, limit=limit, workers=workers)
+    for name, value in metrics.items():
+        typer.echo(f"{name}: {value:.4f}")
+    typer.echo(f"run_id: {mlflow.last_active_run().info.run_id}")  # the run that just ended
 
 
 # Lets `python -m atlas.cli run ...` work too.
