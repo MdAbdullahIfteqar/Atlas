@@ -794,6 +794,20 @@ def guardrails_build_centroid(
     typer.echo(f"saved {build_centroid(Embedder(), questions)} from {len(questions)} questions")
 
 
+@eval_app.command("stage9")
+def eval_stage9(
+    config: Annotated[
+        Path, typer.Option(exists=True, dir_okay=False, help="Config or default_variant.yaml.")
+    ] = Path("configs/default_variant.yaml"),
+    n_structured: Annotated[int, typer.Option(help="Questions for the parse-rate suite.")] = 100,
+) -> None:
+    """Stage 9: tool use, structured-output parse rate, guardrails -> eval/reports/stage9.md."""
+    from atlas.eval.stage9 import run_stage9
+
+    for name, value in run_stage9(config, n_structured).items():
+        typer.echo(f"{name}: {value:.4f}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

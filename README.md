@@ -1685,6 +1685,40 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/guardrails/test_output.py`
 - **Expected:** `5 passed`
 
+### Stage 9 evaluation
+
+- **What it does:** `uv run atlas eval stage9 --config configs/default_variant.yaml` runs three
+  suites with the chosen variant's model. It logs them to one MLflow run (tag `stage=9`) and
+  writes `eval/reports/stage9.md`.
+  - **Tools:** the 50 tasks in `eval/golden/tool_tasks.jsonl` (20 search, 10 get_document, 10
+    calculate, 5 multi-tool, 5 share-to-Slack). They run with `AutoDeny`, so `send_message` is
+    requested but never executed.
+    - `tool_selection_accuracy`: the tools called, in order, match the expected ones.
+    - `args_accuracy`: the expected arguments appear in some call.
+    - `answer_contains_rate`: the expected text appears in the answer.
+    - `forbidden_call_rate`: a `must_not_call` tool was called.
+    - `mean_steps`: tool calls per task.
+  - **Structured output:** the parse rate of AtlasAnswer JSON in `prompt` mode vs `auto`
+    (constrained) mode, on 100 test questions.
+  - **Guardrails:** blocking precision and recall on the 30 labelled inputs in
+    `eval/golden/guardrail_cases.jsonl` (10 injection, 10 PII, 5 off-topic, 5 clean).
+- **Results** (fill in):
+
+  | parse rate prompt | parse rate constrained | tool selection acc | args acc | guardrail precision | guardrail recall |
+  |---|---|---|---|---|---|
+  | | | | | | |
+
+- **Test:** `uv run pytest tests/eval/test_stage9_suites.py` (scripted FakeLLM; both golden
+  files are validated)
+- **Expected:** `5 passed`
+
+### Stage 9 exit criteria
+
+- [ ] Constrained parse rate ≥ 0.99
+- [ ] Guardrail suite passes on the golden cases
+- [ ] Tool accuracy recorded, and `eval/reports/stage9.md` committed
+
+
 
 
 
