@@ -162,6 +162,9 @@ def run_variant(
         mlflow.set_tags({"variant": variant, "stage": stage, **(tags or {})})
         if extra_params:
             mlflow.log_params(extra_params)
+        from atlas.guardrails.output import TRIGGERS
+
+        TRIGGERS.clear()  # count output-guard triggers for this variant only
         per_seed = []
         for seed in seeds:
             eval_rows = answer_rows(rows, answer_fn_factory(cfg, seed), workers)
@@ -176,7 +179,10 @@ def run_variant(
         agg = aggregate(per_seed)
         flat = {f"{m}_mean": mean for m, (mean, _) in agg.items()}
         flat |= {f"{m}_std": std for m, (_, std) in agg.items()}
-        log_metrics({**flat, "n_questions": float(len(rows)), "n_seeds": float(len(seeds))})
+        guard_counts = {f"guard/{reason}_count": float(n) for reason, n in TRIGGERS.items()}
+        log_metrics(
+            {**flat, **guard_counts, "n_questions": float(len(rows)), "n_seeds": float(len(seeds))}
+        )
         report = report_dir / f"{name}.md"
         write_variant_report(variant, agg, report, len(seeds))
         log_artifact(report)

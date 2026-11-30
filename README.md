@@ -1661,6 +1661,31 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/guardrails/test_input.py`
 - **Expected:** `6 passed` (5 checks plus the pipeline refusal)
 
+### Output guardrails
+
+- **What it does:** checks every answer before it goes out (`atlas.guardrails.output`). The RAG
+  pipeline applies it when `guardrails.output` is set; a failing answer is replaced by a polite
+  refusal with decision `insufficient`.
+  - **SchemaCheck** (JSON mode): the reply must parse as an AtlasAnswer, else `schema_invalid`.
+  - **CitationCheck:** every cited chunk must have been retrieved (`invalid_citation`), and a
+    real answer must cite at least one (`missing_citation`). `insufficient` needs no citation,
+    since saying "I don't know" is fine.
+  - **DosingCheck:** dose patterns ("500 mg", "take … twice a day", "dosage of") give
+    `medical_dosing`; there's an optional judge hook too.
+  - **GroundednessCheck** (optional, off by default): a judge scores the answer against the
+    contexts; below 0.5 gives `ungrounded`.
+- **Refusal messages:**
+  - Dosing: "I can't provide dosing advice. Please consult a clinician."
+  - Citation or grounding problems: "I couldn't support that answer with the retrieved evidence."
+  - Schema: "I couldn't produce a reliable answer to that question."
+- **Config:** `guardrails: {output: {schema: true, citations: true, dosing: true}}`. `schema`
+  defaults to on in JSON mode.
+- **In MLflow:** every evaluated variant logs `guard/<reason>_count` (e.g.
+  `guard/medical_dosing_count`), showing how often each check fired.
+- **Test:** `uv run pytest tests/guardrails/test_output.py`
+- **Expected:** `5 passed`
+
+
 
 
 

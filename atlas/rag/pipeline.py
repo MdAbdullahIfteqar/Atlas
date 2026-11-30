@@ -52,6 +52,9 @@ def build_rag(
         fn = build_llamaindex_engine(None, None, llm, cfg.prompt_id, k, retriever=retriever)
     else:
         fn = build_rag_chain(retriever, llm, prompt_id=cfg.prompt_id, k=k).invoke
+    if cfg.guardrails.get("output"):
+        json_mode = cfg.rag.get("output", "text") == "json"
+        fn = with_output_guard(fn, cfg.guardrails["output"], json_mode)
     if cfg.guardrails.get("input"):
         fn = with_input_guard(fn, cfg.guardrails["input"])
     from atlas.observability.langsmith import traced
@@ -114,5 +117,35 @@ def with_input_guard(fn: Callable[[str], RagAnswer], guard_cfg: dict[str, Any]) 
         if not result.allowed:
             return RagAnswer(f"{INPUT_REFUSAL} ({', '.join(result.reasons)})", None, [], [])
         return fn(result.redacted_text or question)
+
+    return guarded
+
+
+def with_output_guard(
+    fn: Callable[[str], RagAnswer], guard_cfg: dict[str, Any], json_mode: bool
+) -> Callable[[str], RagAnswer]:
+    """Check every answer; a failing one is replaced by a refusal (decision "insufficient")."""
+    from atlas.guardrails.output import Candidate, build_output_guard, build_refusal
+
+    guard = build_output_guard({**guard_cfg, "schema": guard_cfg.get("schema", json_mode)})
+
+    def guarded(question: str) -> RagAnswer:
+        ans = fn(question)
+        if not ans.contexts and ans.decision is None and not ans.answer_text:
+            return ans
+        cited = ans.structured.cited_chunk_ids if ans.structured is not None else ans.cited_ids
+        candidate = Candidate(
+            ans.answer_text,
+            ans.decision,
+            list(cited),
+            parsed=ans.structured is not None or not json_mode,
+        )
+        result = guard.check(
+            candidate, [c["chunk_id"] for c in ans.contexts], [c["text"] for c in ans.contexts]
+        )
+        if result.allowed:
+            return ans
+        refusal = build_refusal(result.reasons)
+        return RagAnswer(refusal.answer, "insufficient", [], ans.contexts, structured=refusal)
 
     return guarded
