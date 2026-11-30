@@ -517,6 +517,29 @@ def eval_variant(
         typer.echo(f"reproduced {check_against} within {tolerance}")
 
 
+# `atlas finetune ...`: fine-tuning data and training (Stages 6-7).
+finetune_app = typer.Typer(help="Fine-tuning commands.", no_args_is_help=True)
+app.add_typer(finetune_app, name="finetune")
+
+
+@finetune_app.command("build-data")
+def finetune_build_data(
+    n_train: Annotated[int, typer.Option(help="Examples to sample from pqa_artificial.")] = 20000,
+    val_frac: Annotated[float, typer.Option(help="Share held out for validation.")] = 0.05,
+    include_context_frac: Annotated[
+        float, typer.Option(help="Share of examples that include the abstract.")
+    ] = 0.5,
+    seed: Annotated[int, typer.Option(help="Sampling seed.")] = 42,
+) -> None:
+    """Build data/processed/sft_train.jsonl + sft_val.jsonl, dropping any test-split overlap."""
+    import json
+
+    from atlas.finetune.data import build_sft_dataset
+
+    manifest = build_sft_dataset(n_train, val_frac, include_context_frac, seed)
+    typer.echo(json.dumps(manifest, indent=2))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

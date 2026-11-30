@@ -1116,6 +1116,35 @@ skipped by default. Select them with `-m`:
 
 ## Stage 6 — LoRA
 
+### Training data
+
+- **What it does:** turns machine-labelled `pqa_artificial` questions into chat-format SFT
+  examples, rendered with the same prompts used at inference so training matches serving.
+  - Without context: prompt `v002_closed_book`.
+  - With context: prompt `v003_rag`, with `[chunk_id] text` blocks.
+  - The decisions are balanced where possible (`pqa_artificial` has yes/no only), and half the
+    examples include the abstract.
+- **Format** (one line of `sft_train.jsonl`, shortened):
+
+  ```json
+  {"messages": [
+    {"role": "system", "content": "You are a careful biomedical research assistant. ..."},
+    {"role": "user", "content": "Question: Does metformin ...?\n\nReason briefly ..."},
+    {"role": "assistant", "content": "Metformin users had lower ... \nAnswer: yes"}
+  ]}
+  ```
+
+- **Leakage guard:** every training question is compared with the frozen test split, ignoring
+  case, punctuation and spacing. Overlaps are dropped and counted. More than 1% overlap raises
+  an error, since that means the source is contaminated.
+- **Manifest:** `data/processed/sft_manifest.json` records `n_train`, `n_val`,
+  `dropped_overlap`, `decision_counts`, `seed`, `leakage_checked`, and the `sha256` of the
+  train and val files. Training and evaluation check this hash.
+- **Run:** `uv run atlas finetune build-data --n-train 20000 --val-frac 0.05`
+- **Test:** `uv run pytest tests/finetune/test_data.py` (a 20-row fixture with 2 planted leaks)
+- **Expected:** `4 passed`
+
+
 ## Stage 7 — QLoRA
 
 ## Stage 8 — Comparison and serving
