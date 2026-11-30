@@ -14,7 +14,7 @@ dependencies = [
     "chromadb>=1.5.9",               # persistent vector store (Stage 3)
     "datasets>=5.2.0",              # downloads Hugging Face datasets (PubMedQA, atlas/data/)
     "faiss-cpu>=1.16.0",              # in-process vector index (flat / HNSW / IVF)
-    "httpx>=0.29.0",                # HTTP client for model servers (Ollama, llama.cpp, vLLM)
+    "httpx>=0.28.1",                # HTTP client for model servers (Ollama, llama.cpp, vLLM)
     "langchain-core>=1.8.5",         # LCEL pipelines for the RAG chain (Stage 3)
     "langchain-text-splitters>=1.2.0",  # recursive paragraph/sentence/word splitter
     "llama-index-core>=0.14.26",     # Document objects, sentence splitter, query engine
@@ -28,6 +28,7 @@ dependencies = [
     "rank-bm25>=0.2.2",              # BM25 keyword retrieval (Stage 4)
     "scikit-learn>=1.9.1",          # eval metrics: accuracy, macro-F1 (atlas/eval/)
     "typer>=0.29.3",                # command-line interface built from type hints (atlas/cli.py)
+    "weaviate-client>=4.16",        # Weaviate v4 client (Stage 4)
 ]
 
 # Console scripts: after `uv sync`, `atlas ...` (or `uv run atlas ...`) calls atlas.cli:app.

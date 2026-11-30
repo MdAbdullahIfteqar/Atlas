@@ -24,6 +24,13 @@ def _pgvector(name: str) -> VectorStore:
     return PgVectorStore(table=name.replace("-", "_"), dim=DIM)
 
 
+def _weaviate(name: str) -> VectorStore:
+    """Weaviate on the compose service; a unique collection per test (deleted afterwards)."""
+    from atlas.stores.weaviate_store import WeaviateStore
+
+    return WeaviateStore(collection=name.replace("-", "_"))
+
+
 DIM = 5
 VECS = np.eye(DIM, dtype=np.float32)  # doc i's vector is the i-th unit vector
 CHUNKS = [
@@ -41,6 +48,7 @@ STORES = [
     pytest.param(lambda name: FaissStore(dim=DIM), id="faiss"),
     pytest.param(lambda name: ChromaStore(collection=name, in_memory=True), id="chroma"),
     pytest.param(_pgvector, id="pgvector", marks=pytest.mark.integration),
+    pytest.param(_weaviate, id="weaviate", marks=pytest.mark.integration),
 ]
 
 
@@ -76,3 +84,17 @@ def test_reset_empties(store: VectorStore) -> None:
     """reset() deletes everything."""
     store.reset()
     assert store.count() == 0
+
+
+@pytest.mark.integration
+def test_weaviate_native_hybrid_finds_rare_word() -> None:
+    """alpha=0 (pure keyword search) finds the one chunk containing a rare word."""
+    store = _weaviate(f"atlas_test_{uuid.uuid4().hex[:8]}")
+    try:
+        chunks = [*CHUNKS, {**CHUNKS[0], "chunk_id": "rare::0", "text": "zymoglobulin assay"}]
+        vecs = np.vstack([VECS, VECS[0]])  # the rare chunk's vector says nothing special
+        store.add(chunks, vecs)
+        hits = store.hybrid_search("zymoglobulin", VECS[1], alpha=0.0, k=3)
+        assert hits[0].chunk_id == "rare::0"
+    finally:
+        store.drop()

@@ -771,6 +771,25 @@ skipped by default. Select them with `-m`:
   uses its own table and drops it afterwards.
 - **Expected:** `4 passed`
 
+### Weaviate
+
+- **What it does:** `WeaviateStore` uses a Weaviate collection with our own vectors (no
+  vectorizer) and cosine HNSW.
+  - Each scalar metadata key is also stored as an `m_<key>` property, so `where` filters run
+    inside Weaviate (`Filter.by_property`).
+  - `hybrid_search(query_text, query_vec, alpha, k)` uses Weaviate's native hybrid query:
+    `alpha=0` is pure keyword (BM25), `alpha=1` pure vector.
+- **Service:** `make up` now also starts `weaviate` (image 1.33.0, anonymous access, no
+  modules). REST is on http://localhost:8081 (8080 stays free for llama-server) and gRPC on 50051.
+- **Config:** `retrieval.store: {type: weaviate, collection: AtlasChunk, host: localhost,
+  http_port: 8081, grpc_port: 50051}`
+- **Note:** weaviate-client v4 needs `httpx<0.29`, so the project's httpx requirement is now
+  `>=0.28.1`.
+- **Test:** `make up`, then `uv run pytest tests/stores -m integration -k weaviate`. That's 4
+  contract tests plus the native hybrid test, each in its own collection, deleted afterwards.
+- **Expected:** `5 passed`
+
+
 
 
 

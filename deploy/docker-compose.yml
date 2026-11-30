@@ -83,7 +83,26 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Weaviate: a dedicated vector database with built-in hybrid (keyword + vector) search.
+  weaviate:
+    image: cr.weaviate.io/semitechnologies/weaviate:1.33.0
+    environment:
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"   # local development: no API key
+      PERSISTENCE_DATA_PATH: /var/lib/weaviate
+      DEFAULT_VECTORIZER_MODULE: none                   # we send our own vectors
+      ENABLE_MODULES: ""                                # no built-in embedding models
+      CLUSTER_HOSTNAME: node1
+      QUERY_DEFAULTS_LIMIT: 25
+    volumes:
+      - weaviatedata:/var/lib/weaviate
+    # 8081 on your machine (8080 is llama-server's port) -> REST 8080; 50051 -> gRPC.
+    ports:
+      - "8081:8080"
+      - "50051:50051"
+    restart: unless-stopped
+
 # Named volumes managed by Docker (`docker volume ls` shows atlas_pgdata).
 volumes:
   pgdata:
   pgvectordata:
+  weaviatedata:
