@@ -540,6 +540,25 @@ def finetune_build_data(
     typer.echo(json.dumps(manifest, indent=2))
 
 
+@finetune_app.command("lora")
+def finetune_lora(
+    config: Annotated[
+        Path,
+        typer.Option("--config", "-c", exists=True, dir_okay=False, help="Fine-tuning YAML."),
+    ] = Path("configs/finetune/lora_base.yaml"),
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+) -> None:
+    """Train a LoRA adapter (bf16 on GPU) and save it with atlas_meta.json."""
+    import json
+
+    from atlas.finetune.config import load_finetune_config
+    from atlas.finetune.lora import train_lora
+
+    meta = train_lora(load_finetune_config(config, overrides))
+    typer.echo(json.dumps({k: meta[k] for k in ("trainable_pct", "final_train_loss",
+                                               "eval_loss", "train_hours")}, indent=2))  # fmt: skip
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

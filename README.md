@@ -1144,6 +1144,46 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/finetune/test_data.py` (a 20-row fixture with 2 planted leaks)
 - **Expected:** `4 passed`
 
+### LoRA training
+
+- **What it does:** trains a LoRA adapter (PEFT) with TRL's `SFTTrainer` on the SFT files. The
+  base model stays frozen; only the low-rank updates are trained. Each example is split into
+  prompt and completion, so the loss is computed on the assistant answer only. Logs go to MLflow,
+  and to W&B when `WANDB_PROJECT` is set. The adapter, tokenizer and `atlas_meta.json` are saved
+  to `output_dir`.
+- **Config** ([configs/finetune/lora_base.yaml](configs/finetune/lora_base.yaml)):
+  - `base_model`: the HF model id (`FT_BASE_MODEL` overrides it).
+  - `output_dir`: where the adapter goes.
+  - `lora.r`: adapter rank (size grows linearly with r).
+  - `lora.alpha`: update scale (alpha / r).
+  - `lora.dropout`: dropout on the adapter input.
+  - `lora.target_modules`: the layers that get adapters (attention projections by default).
+  - `lora.bias`: whether bias terms train (`none`).
+  - `train.epochs`, `train.lr`: passes over the data and peak learning rate.
+  - `train.batch_size`, `train.grad_accum`: per-device batch; effective batch = their product.
+  - `train.max_seq_len`: longer examples are truncated.
+  - `train.warmup_ratio`, `train.scheduler`: rising learning-rate share, then cosine decay.
+  - `train.bf16`: used only on GPUs that support it.
+  - `train.gradient_checkpointing`: less memory, about 20% slower.
+  - `train.eval_steps`, `train.save_steps`, `train.seed`: evaluation and checkpoint intervals,
+    and reproducibility.
+  - `data.train_path`, `data.val_path`: the SFT files.
+  - `max_steps`: stop early, for smoke runs.
+- **GPU memory:** an 8B model in bf16 wants 40â€“80 GB to train, so use the 3B model on a 24 GB
+  card, or QLoRA (Stage 7).
+- **Run** (needs `uv sync --extra hf`, a GPU, and `HF_TOKEN` for Llama):
+
+  ```bash
+  uv run atlas finetune lora --config configs/finetune/lora_base.yaml --set max_steps=20   # smoke run
+  uv run atlas finetune lora --config configs/finetune/lora_base.yaml                      # real run
+  ```
+
+- **Test:** `uv run pytest tests/finetune/test_lora.py -m slow` (tiny random model, 3 steps on
+  CPU)
+- **Expected:** `4 passed` in about a minute. A real run prints `trainable params: â€¦ (0.x%)`,
+  and the adapter is a few tens of MB.
+
+
 
 ## Stage 7 — QLoRA
 

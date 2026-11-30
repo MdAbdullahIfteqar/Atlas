@@ -47,9 +47,11 @@ atlas = "atlas.cli:app"
 hf = [
     "accelerate>=1.16.0",           # device_map="auto": places model layers on GPU/CPU
     "llama-index-embeddings-huggingface>=0.9.0",  # local embeddings, sentence-transformers
+    "peft>=0.22.0",                   # LoRA adapters (Stage 6)
     "sentence-transformers>=6.3.0",    # embedding models (atlas/embed/st.py)
     "torch>=2.15.0",                # tensors and the model's forward pass
     "transformers>=5.24.1",         # Hugging Face models and tokenizers (Transformers backend)
+    "trl>=1.19.0",                    # SFTTrainer for supervised fine-tuning (Stage 6)
 ]
 
 # Dev-only dependencies: needed to test and lint, not to run Atlas.
