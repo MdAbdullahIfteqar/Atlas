@@ -38,6 +38,8 @@ class AgentState(TypedDict, total=False):
     verdict: dict[str, Any] | None  # {"passed": bool, "reasons": [...]}
     tool_steps: list[dict[str, Any]]  # tool calls made by the act node
     plan: list[str] | None  # sub-questions from the planner (Commit 75)
+    sub_question: str  # a worker's input (sent by the planner)
+    sub_answers: Annotated[list[dict[str, Any]], append_or_reset]  # {question, answer} per worker
     errors: Annotated[list[str], append_or_reset]  # problems we recovered from
     path: Annotated[list[str], append_or_reset]  # node names visited, in order
 

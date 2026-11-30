@@ -2091,6 +2091,33 @@ weak queries, generates and verifies a cited answer, and acts through tools with
 - **Test:** `uv run pytest tests/agents/test_memory_hitl.py`
 - **Expected:** `5 passed`
 
+### Planner and workers
+
+- **When the planner is used:** the router (now prompt `v010_router`, with examples) picks
+  `plan` for questions with several distinct parts, e.g. "Does metformin reduce cancer risk, and
+  does it affect B12 levels?". Single questions still go to `retrieve`.
+- **Shape** ([atlas/agents/nodes/planner.py](atlas/agents/nodes/planner.py)):
+
+  ```text
+  plan --Send--> worker(step 1) --\
+       --Send--> worker(step 2) ----> synthesize -> END
+       ...                      --/
+  ```
+
+  - **plan:** returns 1–4 sub-questions.
+  - **worker:** each one runs the corrective-RAG subgraph (retrieve → grade → rewrite? → generate
+    → verify → finalize) on its sub-question. Workers run in parallel (LangGraph's Send API).
+  - **synthesize:** combines the sub-answers into one AtlasAnswer (prompt `v011_synthesize`).
+- **Limits:**
+  - At most 4 steps. Longer plans are truncated (not re-asked), with a note in `errors`.
+  - An unparseable plan becomes one step: the question itself.
+  - The final citations are limited to ids that some sub-answer actually cited.
+  - A sub-answer that failed verification is `insufficient`. The final answer then names that
+    part ("No evidence was found for: ...") instead of filling the gap.
+- **Test:** `uv run pytest tests/agents/test_planner.py`
+- **Expected:** `4 passed`
+
+
 
 
 

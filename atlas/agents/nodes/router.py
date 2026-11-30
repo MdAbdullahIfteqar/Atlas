@@ -12,14 +12,14 @@ from atlas.llm.base import ChatMessage
 from atlas.prompts import load_prompt
 from atlas.structured.generate import generate_structured
 
-ROUTER_PROMPT = "v006_router"
+ROUTER_PROMPT = "v010_router"  # v006 plus the "plan" route
 FALLBACK_ROUTE = "retrieve"  # safest default: answer from evidence
 
 
 class RouteDecision(BaseModel):
     """The router's reply."""
 
-    route: Literal["direct", "retrieve", "tool"]
+    route: Literal["direct", "retrieve", "tool", "plan"]
     reason: str = Field(default="", max_length=300)
 
 
