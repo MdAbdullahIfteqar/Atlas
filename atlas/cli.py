@@ -405,6 +405,26 @@ def eval_rag(
         typer.echo(f"{name}: {value:.4f}")
 
 
+@eval_app.command("retrieval-recipes")
+def eval_retrieval_recipes(
+    configs: Annotated[str, typer.Option(help="Comma-separated recipe config paths.")] = (
+        "configs/retrieval/dense.yaml,configs/retrieval/hybrid.yaml,"
+        "configs/retrieval/hybrid_rerank.yaml"
+    ),
+    limit: Annotated[int, typer.Option(help="Test questions per recipe.")] = 300,
+    skip_rag: Annotated[bool, typer.Option(help="Retrieval metrics only (no LLM calls).")] = False,
+) -> None:
+    """Stage 4: recall@5/MRR and V1 per recipe -> eval/reports/stage4.md + stage4_summary.json."""
+    from atlas.eval.recipes import compare_recipes, default_rag_eval
+
+    paths = [p.strip() for p in configs.split(",") if p.strip()]
+    rag_eval = None if skip_rag else default_rag_eval
+    summary = compare_recipes(paths, limit=limit, rag_eval=rag_eval)
+    for name, m in summary["recipes"].items():
+        typer.echo(f"{name:<14} " + "  ".join(f"{k} {v:.3f}" for k, v in m.items()))
+    typer.echo(f"best (recall@5): {summary['best']}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

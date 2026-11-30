@@ -912,6 +912,36 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/retrieve/test_pipeline.py` stubs every component.
 - **Expected:** `4 passed`
 
+### Choosing the default
+
+- **What it does:** runs every retrieval recipe through the retrieval metrics (recall@5, MRR)
+  and the V1 RAG evaluation. Each run is tagged `recipe=<name>`.
+  - Writes `eval/reports/stage4.md`: the recipe table with the best one marked, plus the store
+    bake-off CSV as a table.
+  - Writes `eval/reports/stage4_summary.json`, whose `best` is the highest recall@5.
+- **Run** (needs the corpus, the indexes and Ollama; `--skip-rag` for retrieval metrics only):
+
+  ```bash
+  uv run atlas eval retrieval-recipes --configs configs/retrieval/dense.yaml,configs/retrieval/hybrid.yaml,configs/retrieval/hybrid_rerank.yaml --limit 300
+  ```
+
+- **The decision:** [configs/default.yaml](configs/default.yaml) is hybrid + rerank on Milvus.
+  For now that's the plan's tie rule ("hybrid_rerank + milvus if results are close"); update it
+  from the report once the comparison has run. Why: ___ (fill in from `stage4.md`). Expect
+  hybrid + rerank â‰¥ dense on recall@5; if not, note it in the report.
+- **Override the default:** pass another config, or use `--set`, e.g.
+  `atlas ask "..." --config configs/default.yaml --set retrieval.store.type=faiss` to run without
+  Docker, or `--set retrieval.rerank.enabled=false` to skip reranking.
+- **Test:** `uv run pytest tests/eval/test_recipes.py` stubs the evaluators and components.
+- **Expected:** `2 passed`
+
+### Stage 4 exit criteria
+
+- [ ] Bake-off table filled in from `results/bench_stores.csv`
+- [ ] Production store chosen (and noted above)
+- [ ] `configs/default.yaml` set from `eval/reports/stage4.md`; report and summary committed
+
+
 
 
 
