@@ -63,6 +63,8 @@ class OpenAICompatClient(LLMClient):
         }
         if params.get("seed") is not None:  # OpenAI-style sampling seed, for repeatable runs
             body["seed"] = params["seed"]
+        if params.get("response_format"):  # e.g. a JSON schema the server must follow
+            body["response_format"] = params["response_format"]
         return body
 
     def _check(self, response: httpx.Response) -> None:

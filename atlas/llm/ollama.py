@@ -58,6 +58,8 @@ class OllamaClient(LLMClient):
         }
         if params.get("seed") is not None:  # fixed sampling seed, for repeatable runs
             body["options"]["seed"] = params["seed"]
+        if params.get("format") is not None:  # "json" or a JSON schema Ollama must follow
+            body["format"] = params["format"]
         return body
 
     @staticmethod

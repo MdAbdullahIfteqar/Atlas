@@ -1548,6 +1548,31 @@ skipped by default. Select them with `-m`:
 
 ## Stage 9 — Tools and guardrails
 
+### Structured output
+
+- **What it does:** the model returns validated JSON instead of free text, enforced by the
+  server where possible.
+- **Schema** (`atlas.structured.schemas.AtlasAnswer`):
+  - `answer`: up to 1,200 characters.
+  - `decision`: `yes` | `no` | `maybe` | `insufficient` (`insufficient` is the honest "the
+    context doesn't say").
+  - `confidence`: a number from 0 to 1.
+  - `cited_chunk_ids`: the chunk ids relied on.
+- **How each backend enforces it** (`generate_structured(llm, messages, AtlasAnswer, mode="auto")`):
+  - **vLLM:** an OpenAI `response_format` JSON schema, enforced by guided decoding.
+  - **llama.cpp:** the same `response_format`, which llama-server turns into a grammar.
+  - **Ollama:** `format` = the JSON schema.
+  - **Other backends, or `mode="prompt"`:** the schema is described in the prompt and the reply
+    parsed.
+- **Retries:** every reply is validated with pydantic. On failure the model gets its reply and
+  the validation error back and one more try (max 2 attempts). If it still fails, the result is
+  `None` with the raw text, never an exception; RAG then counts the answer as unparsed.
+- **Enable it:** `rag: {output: json}` (optionally `structured_mode: prompt`) with `prompt_id:
+  v004_rag_json`. Cited ids that weren't retrieved are dropped, as in text mode.
+- **Test:** `uv run pytest tests/structured/test_generate.py`
+- **Expected:** `5 passed`
+
+
 ## Stage 10 — MCP
 
 ## Stage 11 — LangGraph agent

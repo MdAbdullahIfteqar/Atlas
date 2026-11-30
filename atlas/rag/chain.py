@@ -31,6 +31,7 @@ class RagAnswer:
     decision: str | None  # "yes" | "no" | "maybe" | None when it couldn't be parsed
     cited_ids: list[str] = field(default_factory=list)  # only ids that were really retrieved
     contexts: list[dict[str, Any]] = field(default_factory=list)  # retrieved chunks, rank order
+    structured: Any = None  # the AtlasAnswer when rag.output is json (None otherwise)
 
 
 def format_context(docs: list[Any]) -> str:

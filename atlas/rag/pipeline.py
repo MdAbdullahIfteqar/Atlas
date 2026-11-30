@@ -26,6 +26,7 @@ def build_retriever_from_config(cfg: AtlasConfig) -> Any:
 
 
 FRAMEWORKS = ("langchain", "llamaindex")
+BLANK_LINE = "\n\n"  # separator between context blocks
 
 
 def build_rag(
@@ -41,7 +42,11 @@ def build_rag(
         raise ValueError(f"rag.framework must be one of {', '.join(FRAMEWORKS)}, got {framework!r}")
     retriever = retriever if retriever is not None else build_retriever_from_config(cfg)
     llm, k = llm if llm is not None else get_llm(cfg.llm), retrieval.get("k", 5)
-    if framework == "llamaindex":
+    if cfg.rag.get("output", "text") == "json":
+        fn = build_json_rag(
+            retriever, llm, cfg.prompt_id, k, cfg.rag.get("structured_mode", "auto")
+        )
+    elif framework == "llamaindex":
         from atlas.rag.llamaindex_engine import build_llamaindex_engine
 
         fn = build_llamaindex_engine(None, None, llm, cfg.prompt_id, k, retriever=retriever)
@@ -59,3 +64,35 @@ def build_rag(
         "framework": framework,
     }
     return traced(fn, "rag", "chain", meta)
+
+
+def build_json_rag(
+    retriever: Any, llm: Any, prompt_id: str, k: int, mode: str = "auto"
+) -> Callable[[str], RagAnswer]:
+    """RAG whose answer is a validated AtlasAnswer (rag.output: json, prompt v004_rag_json)."""
+    from atlas.llm.base import ChatMessage
+    from atlas.prompts import load_prompt
+    from atlas.structured.generate import generate_structured
+    from atlas.structured.schemas import AtlasAnswer
+
+    prompt = load_prompt(prompt_id)
+
+    def format_hits(hits: list[Any]) -> str:
+        return BLANK_LINE.join(f"[{h.chunk_id}] {h.text}" for h in hits)
+
+    def answer(question: str) -> RagAnswer:
+        hits = retriever.retrieve(question, k)
+        context = format_hits(hits)  # "[chunk_id] text" blocks, as in v003
+        messages = [ChatMessage(**m) for m in prompt.render(context=context, question=question)]
+        parsed, raw, _ = generate_structured(llm, messages, AtlasAnswer, mode=mode)
+        contexts = [
+            {"chunk_id": h.chunk_id, "doc_id": h.doc_id, "score": h.score, "text": h.text}
+            for h in hits
+        ]
+        if parsed is None:  # unparseable even after the retry: an unparsed (wrong) answer
+            return RagAnswer(raw, None, [], contexts)
+        retrieved = {h.chunk_id for h in hits}
+        cited = [c for c in parsed.cited_chunk_ids if c in retrieved]  # drop made-up ids
+        return RagAnswer(parsed.answer, parsed.decision, cited, contexts, structured=parsed)
+
+    return answer
