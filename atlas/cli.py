@@ -615,6 +615,20 @@ def finetune_best(
     typer.echo(str(pick_best(sweep, metric)))
 
 
+# `atlas report ...`: analysis reports.
+report_app = typer.Typer(help="Analysis reports.", no_args_is_help=True)
+app.add_typer(report_app, name="report")
+
+
+@report_app.command("lora")
+def report_lora() -> None:
+    """Stage 6: sweep table, chosen config, V2 vs V0 with a bootstrap CI -> stage6_lora.md."""
+    from atlas.eval.lora_report import write_lora_report
+
+    path = write_lora_report()
+    typer.echo(path.read_text(encoding="utf-8"))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

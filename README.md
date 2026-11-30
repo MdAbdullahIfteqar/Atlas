@@ -1262,6 +1262,27 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/eval/test_v2_variant.py`
 - **Expected:** `3 passed`
 
+### LoRA analysis
+
+- **What it does:** `uv run atlas report lora` writes `eval/reports/stage6_lora.md` with:
+  - the sweep table (r, modules, lr, eval_loss, trainable %), read from
+    `outputs/sweeps/*/atlas_meta.json`;
+  - the chosen configuration;
+  - V2 âˆ’ V0 accuracy with a 95% paired-bootstrap confidence interval;
+  - up to 5 questions V2 fixed and 5 it broke, from the seed-0 prediction files.
+- **Reading the CI:** `atlas.eval.stats.paired_bootstrap` resamples the question set 2,000 times
+  and recomputes the accuracy gap each time. If the 95% interval excludes 0, the gain is unlikely
+  to be noise. If it straddles 0, V2 and V0 can't be told apart on this test set.
+- **Test:** `uv run pytest tests/eval/test_stats.py tests/eval/test_report_lora.py`
+- **Expected:** `5 passed`
+
+### Stage 6 exit criteria
+
+- [ ] V2 logged in MLflow (`variant=V2`), and the results table filled in
+- [ ] The adapter trains < 1% of the base model's parameters (8B model)
+- [ ] `eval/reports/stage6_lora.md` committed
+
+
 
 
 
