@@ -1183,6 +1183,27 @@ skipped by default. Select them with `-m`:
 - **Expected:** `4 passed` in about a minute. A real run prints `trainable params: â€¦ (0.x%)`,
   and the adapter is a few tens of MB.
 
+### Sweep
+
+- **What it does:** a Weights & Biases sweep over the LoRA config, so the adapter is chosen by
+  numbers. Each trial trains an adapter into `outputs/sweeps/<run_id>` and reports `eval_loss`.
+- **Grid** ([configs/finetune/sweep_lora.yaml](configs/finetune/sweep_lora.yaml)): 12 runs.
+  - `lora.r` âˆˆ {8, 16, 64}, with `lora.alpha` derived as 2 Ã— r.
+  - `lora.target_modules` âˆˆ {`attn` = q,k,v,o; `attn_mlp` = also gate, up, down}.
+  - `train.lr` âˆˆ {1e-4, 2e-4}.
+  - The metric is `eval_loss`, minimized.
+- **Dry run:** `uv run atlas finetune sweep --dry-run` prints the 12 override sets without
+  training.
+- **Real run** (GPU, `uv sync --extra hf`, `WANDB_API_KEY` set):
+  `uv run atlas finetune sweep --count 12`. On a second GPU machine,
+  `--sweep-id <entity/project/id>` joins the same sweep.
+- **Reading the dashboard:** open the sweep in W&B and sort by `eval_loss`. The parallel
+  coordinates plot shows which r, module set and learning rate lead to low loss. Check
+  `trainable_pct` too: a bigger r costs memory for little gain if the loss barely moves.
+- **Test:** `uv run pytest tests/finetune/test_sweep.py` (wandb and training are stubbed)
+- **Expected:** `3 passed`
+
+
 
 
 ## Stage 7 — QLoRA

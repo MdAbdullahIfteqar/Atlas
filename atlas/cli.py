@@ -559,6 +559,30 @@ def finetune_lora(
                                                "eval_loss", "train_hours")}, indent=2))  # fmt: skip
 
 
+@finetune_app.command("sweep")
+def finetune_sweep(
+    spec: Annotated[Path, typer.Option(exists=True, dir_okay=False, help="W&B sweep YAML.")] = (
+        Path("configs/finetune/sweep_lora.yaml")
+    ),
+    base: Annotated[Path, typer.Option(exists=True, dir_okay=False, help="Base LoRA YAML.")] = (
+        Path("configs/finetune/lora_base.yaml")
+    ),
+    count: Annotated[int, typer.Option(help="Trials to run in this agent.")] = 12,
+    sweep_id: Annotated[str | None, typer.Option(help="Join an existing sweep.")] = None,
+    dry_run: Annotated[bool, typer.Option(help="Print the override sets only.")] = False,
+) -> None:
+    """Sweep LoRA rank, modules and learning rate with W&B (needs WANDB_API_KEY)."""
+    from atlas.finetune import sweep as sw
+
+    if dry_run:
+        combos = sw.grid(sw.load_spec(spec))
+        for i, params in enumerate(combos, start=1):
+            typer.echo(f"{i:>2}: " + " ".join(sw.expand_overrides(params)))
+        typer.echo(f"{len(combos)} override sets")
+        return
+    typer.echo(f"sweep: {sw.run_sweep(spec, base, count, sweep_id=sweep_id)}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

@@ -52,6 +52,7 @@ hf = [
     "torch>=2.15.0",                # tensors and the model's forward pass
     "transformers>=5.24.1",         # Hugging Face models and tokenizers (Transformers backend)
     "trl>=1.19.0",                    # SFTTrainer for supervised fine-tuning (Stage 6)
+    "wandb>=0.31.2",                  # W&B logging and LoRA sweeps (Stage 6)
 ]
 
 # Dev-only dependencies: needed to test and lint, not to run Atlas.
