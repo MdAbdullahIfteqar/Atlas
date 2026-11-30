@@ -20,6 +20,7 @@ dependencies = [
     "langchain-text-splitters>=1.2.0",  # recursive paragraph/sentence/word splitter
     "langsmith>=0.16.3",              # tracing, datasets and experiments (Stage 5)
     "llama-index-core>=0.14.26",     # Document objects, sentence splitter, query engine
+    "matplotlib>=3.11.2",             # charts in the comparison report (Stage 8)
     "milvus-lite>=2.4 ; sys_platform != 'win32'",  # Milvus Lite (no Windows build)
     "mlflow>=3.18.0",               # experiment tracking client; same version as the server image
     "numpy>=2.4.6",                  # vectors: embeddings and vector-store inputs

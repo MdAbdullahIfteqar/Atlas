@@ -1502,6 +1502,46 @@ skipped by default. Select them with `-m`:
 - **Expected:** unit `2 passed, 1 deselected`; integration `1 passed` (the answer has a
   parseable decision).
 
+### Comparison report
+
+- **What it does:** `uv run atlas report comparison --variants V0,V1,V2,V3,V4,V5` (add
+  V2-q4,V4-vllm,V5-vllm once measured) writes
+  [eval/reports/stage8_comparison.md](eval/reports/stage8_comparison.md), plus an `.html`
+  version and a PNG chart. It contains:
+  - **Quality:** accuracy, macro-F1, DeepEval reasoning and unparsed rate, as mean ± std over
+    seeds.
+  - **Grounding** (RAG variants): RAGAS faithfulness, context precision and recall, and TruLens
+    groundedness.
+  - **Cost:** p50 and p95 latency (every variant run now logs `latency/p50_s` and `p95_s`), plus
+    training hours and peak VRAM from `results/bench_training.csv`.
+  - **Paired bootstraps:** every variant vs V0, V4 vs V1, and V5 vs V4.
+  - **Chart:** accuracy with a 95% CI per variant, and accuracy vs p95 latency.
+- **Decision rule:** the most accurate variant whose p95 latency fits the budget
+  (`--latency-budget`, default 3 s), with the runner-up. The pick is written to
+  `configs/default_variant.yaml` (`variant`, `file`, `runner_up`), which the agent uses from
+  Stage 9 on.
+- **Final results** (copy from the report once all variants have run):
+
+  | variant | accuracy | macro-F1 | faithfulness | p95 latency |
+  |---|---|---|---|---|
+  | V0 | 0.535 | 0.362 | – | |
+  | V1 | | | | |
+  | V2 | | | – | |
+  | V3 | | | – | |
+  | V4 | | | | |
+  | V5 | | | | |
+
+- **Test:** `uv run pytest tests/eval/test_comparison_report.py` (MLflow metrics stubbed)
+- **Expected:** `4 passed`
+
+### Stage 8 exit criteria
+
+- [ ] All six variants evaluated with the same seeds and limit (`make eval-all`)
+- [ ] Both adapters served from one vLLM server; throughput per adapter recorded
+- [ ] The winner exported to GGUF and running in Ollama (scored as V2-q4)
+- [ ] `stage8_comparison.md` committed and `configs/default_variant.yaml` written
+
+
 
 
 

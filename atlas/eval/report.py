@@ -98,6 +98,16 @@ def answer_rows(
         return list(pool.map(one, rows))
 
 
+def latency_metrics(rows: Sequence[EvalRow]) -> dict[str, float]:
+    """End-to-end latency per question: latency/p50_s and latency/p95_s (failed calls skipped)."""
+    from atlas.bench.throughput import percentile
+
+    values = [r.latency_s for r in rows if r.latency_s is not None]
+    if not values:
+        return {}
+    return {"latency/p50_s": percentile(values, 50), "latency/p95_s": percentile(values, 95)}
+
+
 def aggregate(per_seed: Sequence[dict[str, float]]) -> dict[str, tuple[float, float]]:
     """metric -> (mean, sample std) across seeds; std is 0 with a single seed."""
     names = sorted({k for m in per_seed for k in m})
@@ -158,6 +168,7 @@ def run_variant(
             metrics: dict[str, float] = {}
             for suite in suites:
                 metrics.update(suite.evaluate(eval_rows))
+            metrics.update(latency_metrics(eval_rows))
             per_seed.append(metrics)
             preds = report_dir / f"{name}_seed{seed}_predictions.jsonl"
             write_jsonl((r.to_dict() for r in eval_rows), preds)

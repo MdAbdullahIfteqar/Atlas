@@ -760,6 +760,20 @@ def serve_ollama_create(
     typer.echo(f"created Ollama model {name} from {modelfile}; try: ollama run {name}")
 
 
+@report_app.command("comparison")
+def report_comparison(
+    variants: Annotated[str, typer.Option(help="Comma-separated variant tags.")] = (
+        "V0,V1,V2,V3,V4,V5"
+    ),
+    latency_budget: Annotated[float, typer.Option(help="Max p95 latency (s) for the pick.")] = 3.0,
+) -> None:
+    """Stage 8: all variants head to head -> stage8_comparison.md/.html/.png + default variant."""
+    from atlas.eval.comparison import build_comparison
+
+    out = build_comparison([v.strip() for v in variants.split(",") if v.strip()], latency_budget)
+    typer.echo(out["markdown"])
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
