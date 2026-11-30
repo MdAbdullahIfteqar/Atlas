@@ -45,6 +45,7 @@ class LevelResult:
     latency_p50_s: float
     latency_p95_s: float
     ttft_p50_s: float | None  # None when the backend doesn't really stream
+    adapter: str = "base"  # which served LoRA answered ("base" = no adapter)
 
 
 def load_prompts(path: Path = DEFAULT_PROMPTS) -> list[str]:
@@ -146,20 +147,32 @@ def run_benchmark(
     requests: int,
     out_dir: Path = Path("results"),
     prompts: list[str] | None = None,
+    adapters: list[str] | None = None,
 ) -> list[LevelResult]:
-    """Benchmark cfg's backend at each level, log to MLflow, and write the CSV."""
-    llm = get_llm(cfg.llm)
+    """Benchmark cfg's backend at each level (per adapter), log to MLflow, write the CSV.
+
+    adapters: served LoRA names to compare, e.g. ["atlas-lora", "atlas-qlora", "base"];
+    "base" means no adapter. None benchmarks cfg as it is.
+    """
     prompts = prompts or load_prompts()
     backend = cfg.llm.backend
     results = []
     with start_run(cfg, run_name=f"bench-{backend}"):
-        for level in concurrency_levels:
-            res = run_level(llm, prompts, level, requests, backend)
-            results.append(res)
-            # The float fields are the measurements (backend/concurrency/requests aren't, and a
-            # None ttft is skipped). step=concurrency becomes the x-axis of MLflow's charts.
-            metrics = {k: v for k, v in asdict(res).items() if isinstance(v, float)}
-            log_metrics(metrics, step=level)
+        for adapter in adapters or [cfg.llm.adapter_name or "base"]:
+            name = None if adapter == "base" else adapter
+            llm = get_llm(cfg.llm.model_copy(update={"adapter_name": name}))
+            for level in concurrency_levels:
+                res = run_level(llm, prompts, level, requests, backend)
+                res.adapter = adapter
+                results.append(res)
+                # The float fields are the measurements; step=concurrency is the x-axis of
+                # MLflow's charts. Metric names carry the adapter so runs don't overwrite.
+                metrics = {
+                    f"{adapter}.{k}" if adapters else k: v
+                    for k, v in asdict(res).items()
+                    if isinstance(v, float)
+                }
+                log_metrics(metrics, step=level)
         csv_path = out_dir / f"bench_{backend}.csv"
         write_csv(results, csv_path)
         log_artifact(csv_path)  # a copy of the CSV is kept with the run

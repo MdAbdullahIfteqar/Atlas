@@ -103,6 +103,9 @@ def bench(
         "results"
     ),
     overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+    adapters: Annotated[
+        str | None, typer.Option(help="Served LoRAs to compare, e.g. atlas-lora,atlas-qlora,base.")
+    ] = None,
 ) -> None:
     """LLM throughput: tokens/s, latency and time to first token at each concurrency level."""
     if ctx.invoked_subcommand is not None:  # e.g. `atlas bench stores`: let it run instead
@@ -120,12 +123,13 @@ def bench(
         typer.echo(f"Error: --concurrency must look like 1,8,32, got {concurrency!r}", err=True)
         raise typer.Exit(code=2) from exc
 
-    results = run_benchmark(cfg, levels, requests, out_dir=out_dir)
+    adapter_list = [a.strip() for a in adapters.split(",") if a.strip()] if adapters else None
+    results = run_benchmark(cfg, levels, requests, out_dir=out_dir, adapters=adapter_list)
     # One line per level, aligned like a small table.
     for r in results:
         ttft = f"{r.ttft_p50_s:.3f}s" if r.ttft_p50_s is not None else "n/a"
         typer.echo(
-            f"concurrency {r.concurrency:>3}: {r.output_tokens_per_s:8.1f} tok/s  "
+            f"{r.adapter:<12} concurrency {r.concurrency:>3}: {r.output_tokens_per_s:8.1f} tok/s  "
             f"{r.requests_per_s:6.2f} req/s  p50 {r.latency_p50_s:.3f}s  "
             f"p95 {r.latency_p95_s:.3f}s  ttft p50 {ttft}"
         )
@@ -697,6 +701,16 @@ def eval_all(
     seed_list = [int(s) for s in seeds.split(",") if s.strip()]
     tags = run_all(names, limit=limit, seeds=seed_list, skip_existing=skip_existing)
     typer.echo(compare_variants(tags).read_text(encoding="utf-8"))
+
+
+@finetune_app.command("resolve")
+def finetune_resolve(
+    ref: Annotated[str, typer.Argument(help="models:/name@alias, models:/name/3 or a folder.")],
+) -> None:
+    """Print the local folder of an adapter (downloading it from the MLflow registry if needed)."""
+    from atlas.finetune.registry import resolve_adapter
+
+    typer.echo(resolve_adapter(ref))
 
 
 # Lets `python -m atlas.cli run ...` work too.

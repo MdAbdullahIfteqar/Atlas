@@ -1422,6 +1422,34 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/eval/test_eval_all.py` (run_variant replaced by a recorder)
 - **Expected:** `4 passed`
 
+### Multi-LoRA serving
+
+- **What it does:** one vLLM server serves the base model and both adapters.
+  `scripts/serve_vllm_lora.sh <base-model>` resolves the champion adapters with
+  `atlas finetune resolve models:/atlas-lora@champion` (and `atlas-qlora`), then starts `vllm
+  serve` with `--enable-lora --max-loras 2 --max-lora-rank 64 --lora-modules
+  atlas-lora=… atlas-qlora=…`.
+- **How a request picks an adapter:** by the OpenAI `model` name. In a config,
+  `llm.adapter_name: atlas-qlora` sends that name; without it the base model id is sent.
+  [configs/variants/v4_vllm.yaml](configs/variants/v4_vllm.yaml) and `v5_vllm.yaml` score the
+  served adapters with RAG. They're logged as V4-vllm and V5-vllm, because here the QLoRA
+  adapter runs on the bf16 base, not on the 4-bit base V5 used.
+- **Throughput per adapter:** `uv run atlas bench --config configs/vllm.yaml --adapters
+  atlas-lora,atlas-qlora,base`
+
+  | adapter | tok/s @1 | tok/s @8 | tok/s @32 | p95 latency |
+  |---|---|---|---|---|
+  | base | | | | |
+  | atlas-lora | | | | |
+  | atlas-qlora | | | | |
+
+- **Test:**
+  - Unit: `uv run pytest tests/serve/test_multilora.py`
+  - With the server running: `uv run pytest tests/serve/test_multilora.py -m "gpu and integration"`
+- **Expected:** unit `3 passed, 1 deselected`; live `1 passed` (`/v1/models` lists the base and
+  both adapters, and each answers).
+
+
 
 ## Stage 9 — Tools and guardrails
 

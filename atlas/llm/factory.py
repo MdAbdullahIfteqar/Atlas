@@ -88,7 +88,7 @@ def _build_transformers(cfg: LLMConfig) -> LLMClient:
 
 @register("vllm")
 def _build_vllm(cfg: LLMConfig) -> LLMClient:
-    """VLLMClient; base_url defaults to http://localhost:8000/v1, llm.extra can set lora_name."""
+    """VLLMClient; base_url defaults to http://localhost:8000/v1; llm.adapter_name picks a LoRA."""
     from atlas.llm.vllm_backend import DEFAULT_BASE_URL, VLLMClient
 
     return VLLMClient(
@@ -96,6 +96,7 @@ def _build_vllm(cfg: LLMConfig) -> LLMClient:
         base_url=cfg.base_url or DEFAULT_BASE_URL,
         temperature=cfg.temperature,
         max_tokens=cfg.max_tokens,
+        lora_name=cfg.adapter_name,  # None -> the base model
         **cfg.extra,
     )
 
