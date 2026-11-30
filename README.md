@@ -1339,6 +1339,24 @@ skipped by default. Select them with `-m`:
     `facebook/opt-125m`.
 - **Expected:** unit `2 passed, 1 deselected`; GPU `1 passed`.
 
+### LoRA vs QLoRA cost
+
+- **What it does:** reads `atlas_meta.json` from each training output folder and measures the
+  adapter files, then writes `results/bench_training.csv`, a Markdown table, and an MLflow run
+  (tag `stage=7`). `cost_usd = train_hours Ã— gpu_hourly_usd`.
+- **Run:**
+  `uv run atlas bench training --runs outputs/lora/base,outputs/qlora/base --gpu-hourly-usd 2.0`
+- **Results** (fill in):
+
+  | method | peak VRAM | hours | cost | adapter MB | eval loss |
+  |---|---|---|---|---|---|
+  | lora | | | | | |
+  | qlora | | | | | |
+
+- **Test:** `uv run pytest tests/bench/test_training_bench.py` (two fake run folders)
+- **Expected:** `4 passed`
+
+
 
 
 ## Stage 8 — Comparison and serving

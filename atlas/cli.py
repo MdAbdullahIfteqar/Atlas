@@ -648,6 +648,28 @@ def finetune_qlora(
     typer.echo(json.dumps({k: meta.get(k) for k in keys}, indent=2))
 
 
+@bench_app.command("training")
+def bench_training_cmd(
+    runs: Annotated[str, typer.Option(help="Comma-separated training output folders.")],
+    gpu_hourly_usd: Annotated[float, typer.Option(help="GPU price per hour (USD).")] = 2.0,
+    out: Annotated[Path, typer.Option(help="CSV output path.")] = Path(
+        "results/bench_training.csv"
+    ),
+) -> None:
+    """LoRA vs QLoRA: peak VRAM, hours, cost, trainable %, adapter size, eval loss."""
+    from atlas.bench.training import bench_training, markdown_table
+
+    try:
+        rows = bench_training(
+            [r.strip() for r in runs.split(",") if r.strip()], gpu_hourly_usd, out
+        )
+    except FileNotFoundError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(markdown_table(rows))
+    typer.echo(f"csv: {out}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
