@@ -1778,6 +1778,39 @@ skipped by default. Select them with `-m`:
   folder)
 - **Expected:** `5 passed`
 
+### Slack server
+
+- **What it does:** `atlas-slack` reads threads and posts messages, but only in allow-listed
+  channels.
+  - **Tools:**
+    - `list_channels()`
+    - `read_thread(channel, thread_ts, limit=50)`
+    - `post_message(channel, text, thread_ts=None)` → `{ts, permalink}`. A side effect;
+      Atlas asks for approval first.
+  - Any channel outside the allow-list fails with "channel not allowed", and Slack is never
+    called.
+  - Summarizing a thread is the agent's job, not a server tool.
+- **Slack app and token:**
+  1. Create an app at https://api.slack.com/apps.
+  2. Under OAuth & Permissions, add the bot scopes `chat:write`, `channels:read` and
+     `channels:history`.
+  3. Install it to the workspace and copy the Bot User OAuth Token (`xoxb-…`) into `.env` as
+     `SLACK_BOT_TOKEN`.
+  4. Invite the bot to each allowed channel (`/invite @your-bot`).
+- **Config** ([configs/mcp/slack.yaml](configs/mcp/slack.yaml)): `allowed_channels`
+  (`#research`, `#atlas-test`), `max_message_chars: 3000`, and `dry_run`. With `dry_run: true`,
+  `post_message` returns `{"dry_run": true, "would_post": …}` without calling Slack.
+- **Audit:** every post, and every dry run, appends `{time, channel, chars, ts}` to
+  `data/audit/slack.jsonl` (gitignored). It records that a post happened, never its text.
+- **Alternative:** official and community Slack MCP servers exist. This thin one keeps the
+  allow-list and the audit in our own code.
+- **Run:** `uv run atlas mcp serve slack`
+- **Test:**
+  - Unit (mocked WebClient): `uv run pytest tests/mcp/test_slack_server.py`
+  - With `SLACK_BOT_TOKEN` and `#atlas-test`: `uv run pytest tests/mcp/test_slack_server.py -m network`
+- **Expected:** unit `4 passed, 1 deselected`; network `1 passed`.
+
+
 
 
 ## Stage 11 — LangGraph agent

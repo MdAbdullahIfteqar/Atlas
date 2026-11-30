@@ -1,0 +1,4 @@
+# atlas-slack MCP server settings. The bot token comes from SLACK_BOT_TOKEN (.env), never here.
+allowed_channels: ["#research", "#atlas-test"]   # every tool refuses any other channel
+max_message_chars: 3000                           # longer posts are rejected
+dry_run: false                                    # true: post_message only reports what it would post

@@ -39,3 +39,5 @@ data/chroma/
 data/trulens.sqlite
 # Notes MCP server database (atlas mcp serve notes)
 data/notes.db
+# Audit logs of side-effect actions (Slack posts, emails, MCP calls)
+data/audit/
