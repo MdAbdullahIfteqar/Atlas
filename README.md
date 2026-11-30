@@ -591,6 +591,37 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/stores/test_contract.py`
 - **Expected:** `8 passed` (4 tests Ã— 2 stores)
 
+### RAG chain
+
+- **What it does:** `retrieve â†’ format â†’ prompt â†’ LLM â†’ parse`, built as a LangChain (LCEL)
+  pipeline in `atlas.rag.chain.build_rag_chain`.
+  - The top k chunks become `[chunk_id] text` blocks in rank order.
+  - The versioned prompt is filled with that context and the question.
+  - The Atlas LLM answers through a LangChain adapter.
+  - The reply is parsed into
+    `RagAnswer(answer_text, decision, cited_ids, contexts)`. Citations of chunks that weren't
+    retrieved are dropped, which guards against hallucinated citations.
+- **Run** (needs the corpus, a FAISS index and Ollama):
+
+  ```bash
+  uv run atlas ask "Does metformin reduce cancer risk?" --config configs/rag.yaml
+  ```
+
+  Sample output shape:
+
+  ```text
+  Metformin users had lower cancer incidence [pmid-123::0] ...
+  Answer: yes
+
+  decision: yes
+  cited: pmid-123::0
+  retrieved: pmid-123::0, pmid-456::1, ...
+  ```
+
+- **Test:** `uv run pytest tests/rag/test_chain.py` uses a stub retriever and FakeLLM.
+- **Expected:** `3 passed`
+
+
 
 ## Stage 4 — Hybrid search and vector DB bake-off
 

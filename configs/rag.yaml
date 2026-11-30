@@ -1,0 +1,14 @@
+# RAG v1: retrieve chunks from the FAISS index, answer with the fast local model.
+# Build the index first: atlas ingest build-corpus && atlas index build --strategy fixed
+# Ask: atlas ask "Does metformin reduce cancer risk?" --config configs/rag.yaml
+experiment_name: rag
+llm:
+  backend: ollama
+  model: "${OLLAMA_MODEL:-llama3.2:3b}"
+  base_url: "${OLLAMA_URL:-http://localhost:11434}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v003_rag      # answer only from the context, cite chunk ids, end with "Answer: X"
+retrieval:
+  chunker: fixed         # which data/processed/index_faiss_<chunker> to search
+  k: 5                   # chunks put into the prompt

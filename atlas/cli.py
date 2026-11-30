@@ -310,6 +310,25 @@ def eval_retrieval(
         typer.echo(f"{name:<10} " + "  ".join(f"{k} {v:.3f}" for k, v in m.items()))
 
 
+@app.command("ask")
+def ask(
+    question: Annotated[str, typer.Argument(help="The question to answer.")],
+    config: Annotated[
+        Path,
+        typer.Option("--config", "-c", exists=True, dir_okay=False, help="Experiment YAML."),
+    ] = Path("configs/rag.yaml"),
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+) -> None:
+    """Answer one question with RAG: print the answer, the decision and the cited chunks."""
+    from atlas.rag.pipeline import build_rag
+
+    answer = build_rag(_load_or_exit(config, overrides))(question)
+    typer.echo(answer.answer_text.strip())
+    typer.echo(f"\ndecision: {answer.decision}")
+    typer.echo(f"cited: {', '.join(answer.cited_ids) or '(none)'}")
+    typer.echo("retrieved: " + ", ".join(c["chunk_id"] for c in answer.contexts))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

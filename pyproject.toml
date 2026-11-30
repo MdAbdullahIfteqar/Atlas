@@ -15,6 +15,7 @@ dependencies = [
     "datasets>=5.2.0",              # downloads Hugging Face datasets (PubMedQA, atlas/data/)
     "faiss-cpu>=1.16.0",              # in-process vector index (flat / HNSW / IVF)
     "httpx>=0.29.0",                # HTTP client for model servers (Ollama, llama.cpp, vLLM)
+    "langchain-core>=1.8.5",         # LCEL pipelines for the RAG chain (Stage 3)
     "langchain-text-splitters>=1.2.0",  # recursive paragraph/sentence/word splitter
     "llama-index-core>=0.14.26",     # Document objects, sentence splitter, query engine
     "mlflow>=3.18.0",               # experiment tracking client; same version as the server image
