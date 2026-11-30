@@ -24,6 +24,29 @@ class ChatMessage:
 
     role: Role
     content: str
+    # Function calling (OpenAI format): an assistant message may request tool calls, each
+    # {"id", "name", "arguments_json"}; a "tool" message answers one call by its id.
+    tool_calls: list[dict[str, Any]] | None = None
+    tool_call_id: str | None = None
+    name: str | None = None  # the tool's name, on "tool" messages
+
+    def to_openai(self) -> dict[str, Any]:
+        """This message as an OpenAI-style dict (tool fields only when set)."""
+        out: dict[str, Any] = {"role": self.role, "content": self.content}
+        if self.tool_calls:
+            out["tool_calls"] = [
+                {
+                    "id": c["id"],
+                    "type": "function",
+                    "function": {"name": c["name"], "arguments": c["arguments_json"]},
+                }  # fmt: skip
+                for c in self.tool_calls
+            ]
+        if self.tool_call_id:
+            out["tool_call_id"] = self.tool_call_id
+        if self.name:
+            out["name"] = self.name
+        return out
 
 
 @dataclass(frozen=True)
@@ -40,6 +63,9 @@ class GenerationResult:
     # Time to first token, in seconds: how long before streaming text starts arriving.
     # None when it wasn't measured (e.g. a non-streaming call).
     ttft_s: float | None
+    # Tool calls the model requested instead of (or before) answering: [{id, name,
+    # arguments_json}]. None when it answered in text.
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 class LLMClient(ABC):

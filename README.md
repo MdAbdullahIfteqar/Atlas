@@ -1599,6 +1599,39 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/tools/test_tool_registry.py`
 - **Expected:** `11 passed` (the calculator cases are parametrized)
 
+### Function calling loop
+
+- **What it does:** `atlas.tools.loop.run_tool_loop(llm, messages, registry, approval_gate)` lets
+  the model use tools through the OpenAI-compatible tools API (vLLM, llama.cpp and Ollama all
+  accept `tools`). Each turn:
+  1. The model gets the conversation and the tool schemas, and either answers or requests tool
+     calls.
+  2. Each call's arguments are validated. A `ToolArgError` goes back to the model as the tool
+     result, so it can fix its call.
+  3. Side-effect tools first ask the approval gate; a denial becomes the tool message "denied by
+     user".
+  4. The tool runs with its timeout, retrying once on failure, and the result or error goes back
+     as a `tool` message.
+- **Approval gate** (`atlas.safety.approval`):
+  - `AutoApprove`: tests and trusted automation.
+  - `AutoDeny`: the safe default for evaluations.
+  - `CLIApprove`: shows the tool and its (truncated) arguments and asks y/N in the terminal.
+  - Stage 10 adds Slack and policy-based gates.
+- **Limits:** `max_iterations=6` model turns (then `stopped_reason="max_iterations"`),
+  `timeout_s` per tool (10 s by default), and `per_tool_retries=1`.
+- **Example trace:**
+
+  ```text
+  user: What is 6 times 7?
+  assistant → calculate({"expression": "6*7"})
+  tool calculate: 42.0
+  assistant: 42                                  (stopped_reason: answer, 1 step)
+  ```
+
+- **Test:** `uv run pytest tests/tools/test_loop.py` (scripted FakeLLM tool calls)
+- **Expected:** `5 passed`
+
+
 
 
 ## Stage 10 — MCP

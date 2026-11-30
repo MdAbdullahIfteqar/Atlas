@@ -15,7 +15,7 @@ class FakeLLM(LLMClient):
 
     def __init__(
         self,
-        responses: list[str] | None = None,
+        responses: list[str | dict[str, Any]] | None = None,
         echo: bool = False,
         delay_s: float = 0.0,
         model: str = "fake",
@@ -41,6 +41,8 @@ class FakeLLM(LLMClient):
             # % len: after the last response, start again from the first ("cycles").
             text = self.responses[self._next % len(self.responses)]
             self._next += 1
+            if isinstance(text, dict):  # a scripted tool call: {"tool_calls": [{name, arguments}]}
+                return self._tool_call_result(text, start, messages)
 
         return GenerationResult(
             text=text,
@@ -51,4 +53,31 @@ class FakeLLM(LLMClient):
             completion_tokens=len(text.split()),
             latency_s=time.perf_counter() - start,
             ttft_s=None,  # generate() isn't streamed, so there's no first-token time
+        )
+
+    def _tool_call_result(
+        self, script: dict[str, Any], start: float, messages: Sequence[ChatMessage]
+    ) -> GenerationResult:
+        """A GenerationResult requesting the scripted tool calls."""
+        import json
+
+        calls = [
+            {
+                "id": f"call_{self._next}_{i}",
+                "name": c["name"],
+                "arguments_json": c["arguments"]
+                if isinstance(c["arguments"], str)
+                else json.dumps(c["arguments"]),
+            }  # fmt: skip
+            for i, c in enumerate(script["tool_calls"])
+        ]
+        return GenerationResult(
+            text=script.get("content", ""),
+            backend="fake",
+            model=self.model,
+            prompt_tokens=sum(len(m.content.split()) for m in messages),
+            completion_tokens=0,
+            latency_s=time.perf_counter() - start,
+            ttft_s=None,
+            tool_calls=calls,
         )

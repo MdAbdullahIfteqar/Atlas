@@ -56,7 +56,7 @@ class OpenAICompatClient(LLMClient):
         """Build the request body; params can override temperature and max_tokens."""
         body = {
             "model": self._model_name(**params),
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [m.to_openai() for m in messages],
             "temperature": params.get("temperature", self.temperature),
             "max_tokens": params.get("max_tokens", self.max_tokens),
             "stream": stream,
@@ -65,6 +65,9 @@ class OpenAICompatClient(LLMClient):
             body["seed"] = params["seed"]
         if params.get("response_format"):  # e.g. a JSON schema the server must follow
             body["response_format"] = params["response_format"]
+        if params.get("tools"):  # function calling: the tools the model may request
+            body["tools"] = params["tools"]
+            body["tool_choice"] = params.get("tool_choice", "auto")
         return body
 
     def _check(self, response: httpx.Response) -> None:
@@ -83,13 +86,22 @@ class OpenAICompatClient(LLMClient):
         data = response.json()
         usage = data.get("usage") or {}  # some servers leave usage out
         return GenerationResult(
-            text=data["choices"][0]["message"]["content"] or "",  # content can be null
+            text=data["choices"][0]["message"].get("content") or "",  # null with tool calls
             backend=self.backend_name,
             model=self.model,
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
             latency_s=time.perf_counter() - start,
             ttft_s=None,
+            tool_calls=[
+                {
+                    "id": c["id"],
+                    "name": c["function"]["name"],
+                    "arguments_json": c["function"].get("arguments") or "{}",
+                }  # fmt: skip
+                for c in data["choices"][0]["message"].get("tool_calls") or []
+            ]
+            or None,
         )
 
     def stream(self, messages: Sequence[ChatMessage], **params: Any) -> Iterator[str]:

@@ -24,6 +24,17 @@ from atlas.llm.base import ChatMessage, GenerationResult, LLMClient
 DEFAULT_BASE_URL = "http://localhost:11434"  # where `ollama serve` listens by default
 
 
+def _ollama_message(m: ChatMessage) -> dict[str, Any]:
+    """A ChatMessage in Ollama's format (tool-call arguments are objects, not JSON strings)."""
+    out: dict[str, Any] = {"role": m.role, "content": m.content}
+    if m.tool_calls:
+        out["tool_calls"] = [
+            {"function": {"name": c["name"], "arguments": json.loads(c["arguments_json"] or "{}")}}
+            for c in m.tool_calls
+        ]
+    return out
+
+
 class OllamaClient(LLMClient):
     """LLMClient for a model served by Ollama."""
 
@@ -48,7 +59,7 @@ class OllamaClient(LLMClient):
         """Build the /api/chat request body; params can override temperature and max_tokens."""
         body = {
             "model": self.model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [_ollama_message(m) for m in messages],
             "stream": stream,
             "options": {
                 "temperature": params.get("temperature", self.temperature),
@@ -60,6 +71,8 @@ class OllamaClient(LLMClient):
             body["options"]["seed"] = params["seed"]
         if params.get("format") is not None:  # "json" or a JSON schema Ollama must follow
             body["format"] = params["format"]
+        if params.get("tools"):  # function calling (same OpenAI tool format)
+            body["tools"] = params["tools"]
         return body
 
     @staticmethod
@@ -78,7 +91,7 @@ class OllamaClient(LLMClient):
         self._check(response)
         data = response.json()
         return GenerationResult(
-            text=data["message"]["content"],
+            text=data["message"].get("content") or "",
             backend="ollama",
             model=self.model,
             # Ollama's names: prompt_eval_count = input tokens, eval_count = output tokens.
@@ -87,6 +100,15 @@ class OllamaClient(LLMClient):
             completion_tokens=data.get("eval_count"),
             latency_s=time.perf_counter() - start,
             ttft_s=None,  # not streamed, so no first-token time
+            tool_calls=[
+                {
+                    "id": f"call_{i}",
+                    "name": c["function"]["name"],
+                    "arguments_json": json.dumps(c["function"].get("arguments") or {}),
+                }  # fmt: skip
+                for i, c in enumerate(data["message"].get("tool_calls") or [])
+            ]
+            or None,
         )
 
     def stream(self, messages: Sequence[ChatMessage], **params: Any) -> Iterator[str]:
