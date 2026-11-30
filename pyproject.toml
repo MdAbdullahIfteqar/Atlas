@@ -31,6 +31,8 @@ dependencies = [
     "ragas>=0.4.4",                  # RAG metrics: faithfulness, relevancy, context P/R
     "rank-bm25>=0.2.2",              # BM25 keyword retrieval (Stage 4)
     "scikit-learn>=1.9.1",          # eval metrics: accuracy, macro-F1 (atlas/eval/)
+    "trulens>=2.16.0",                # RAG triad feedback + dashboard (Stage 5)
+    "trulens-providers-openai>=2.16.0",  # TruLens judge via any OpenAI-compatible server
     "typer>=0.29.3",                # command-line interface built from type hints (atlas/cli.py)
     "weaviate-client>=4.16",        # Weaviate v4 client (Stage 4)
 ]
@@ -92,3 +94,10 @@ select = ["E", "F", "I", "UP", "B"]
 # deepeval 2.9 (the newest that fits transformers 5) calls sentry_sdk.init with an option that
 # sentry-sdk 3 removed, so importing deepeval crashes; keep sentry-sdk on 2.x.
 constraint-dependencies = ["sentry-sdk<3"]
+# SQLAlchemy (used by TruLens' record store) ships a compiled extension that Windows Application
+# Control blocks on the dev machine. Build it from source as pure Python instead; SQLAlchemy has
+# a pure-Python fallback for every compiled module, so only speed changes, not behaviour.
+no-binary-package = ["sqlalchemy"]
+
+[tool.uv.extra-build-variables]
+sqlalchemy = { DISABLE_SQLALCHEMY_CEXT = "1" }

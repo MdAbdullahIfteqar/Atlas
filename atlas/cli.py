@@ -425,6 +425,16 @@ def eval_retrieval_recipes(
     typer.echo(f"best (recall@5): {summary['best']}")
 
 
+@eval_app.command("dashboard")
+def eval_dashboard(
+    port: Annotated[int, typer.Option(help="Port for the dashboard.")] = 8501,
+) -> None:
+    """Open the TruLens dashboard with every recorded evaluation (http://localhost:8501)."""
+    from atlas.eval.suites.trulens_suite import run_dashboard
+
+    run_dashboard(port=port)
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

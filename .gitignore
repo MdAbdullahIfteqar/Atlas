@@ -35,3 +35,5 @@ outputs/
 *.gguf
 # Local Chroma database (atlas.stores.chroma_store)
 data/chroma/
+# TruLens record store (atlas eval dashboard)
+data/trulens.sqlite

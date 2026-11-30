@@ -1001,6 +1001,27 @@ skipped by default. Select them with `-m`:
 - **Test (unit):** `uv run pytest tests/eval/test_deepeval_suite.py`
 - **Expected:** `3 passed`
 
+### TruLens
+
+- **What it does:** `TruLensSuite(judge_cfg)` scores the RAG triad with TruLens feedback
+  functions, using any OpenAI-compatible judge (Ollama's `/v1`, vLLM). Every row is stored as a
+  record of app `atlas` (version = the variant) in `data/trulens.sqlite`.
+  - **context relevance:** is each retrieved context relevant to the question? (averaged per
+    row)
+  - **groundedness:** is every statement in the answer supported by the contexts?
+  - **answer relevance:** does the answer address the question?
+  - Closed-book rows have no contexts, so context relevance and groundedness are left out
+    rather than counted as 0.
+- **Dashboard:** `uv run atlas eval dashboard` opens http://localhost:8501 with the
+  leaderboard per app version and every record.
+- **Windows note:** TruLens stores records through SQLAlchemy, whose compiled extension is
+  blocked by Application Control on the dev machine. `pyproject.toml` therefore builds
+  SQLAlchemy from source as pure Python (`[tool.uv] no-binary-package`), which works the same
+  and is only slower.
+- **Test:** `uv run pytest tests/eval/test_trulens_suite.py` stubs the feedback provider.
+- **Expected:** `3 passed`
+
+
 
 
 ## Stage 6 — LoRA
