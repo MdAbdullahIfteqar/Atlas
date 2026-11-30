@@ -18,3 +18,9 @@ def mlflow_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setenv("MLFLOW_ALLOW_FILE_STORE", "true")  # MLflow 3.18 needs it for file stores
     monkeypatch.delenv("WANDB_PROJECT", raising=False)
     return uri
+
+
+@pytest.fixture(autouse=True)
+def _audit_to_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Audit lines from tests go to tmp_path, never to the repo's data/audit/."""
+    monkeypatch.setenv("ATLAS_AUDIT_PATH", str(tmp_path / "audit" / "mcp.jsonl"))

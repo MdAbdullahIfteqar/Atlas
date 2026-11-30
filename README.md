@@ -1876,6 +1876,40 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/mcp/test_client_bridge.py` (notes and echo servers in-process)
 - **Expected:** `5 passed`
 
+### Approval workflow and audit log
+
+- **What it does:** every side-effect call (MCP or built-in) is decided by a gate from
+  [atlas/safety/approval.py](atlas/safety/approval.py), and every decision and MCP call is logged.
+  - `PolicyApprove` reads [configs/safety/policy.yaml](configs/safety/policy.yaml). A call that
+    matches an `allow` rule (tool name, plus optional `when:` argument values) runs without asking.
+  - `ChainedGate(policy, fallback=...)` asks the policy first, then the fallback gate:
+    `CLIApprove` (y/N in the terminal) or `SlackApprove`.
+  - `SlackApprove` posts a Block Kit message with Approve / Deny buttons to a private channel
+    (default `#atlas-approvals`). It waits up to `timeout_s` (default 300 s), and a timeout
+    counts as **deny**. Clicks are read through a `decisions` callback (wire it to a Socket Mode
+    listener). Without one, replying `approve` or `deny` in the message's thread works.
+  - `AutoApprove` / `AutoDeny` remain for tests and evals.
+- **Policy example:**
+
+  ```yaml
+  rules:
+    - tool: save_note
+      decision: allow
+    - tool: post_message
+      when: {channel: "#atlas-test"}
+      decision: allow
+  ```
+
+- **Audit log:** `data/audit/mcp.jsonl` (gitignored; tests use `$ATLAS_AUDIT_PATH` in a temp
+  dir). One JSON line per decision and per MCP call, with the fields `time, tool, server,
+  args_hash, approved, approver, result_status, duration_s`. Arguments are stored only as a
+  SHA-256 hash, so the log never copies message content.
+- **Credentials per server:** each stdio MCP server gets only the variables in its `env_from`.
+  The Slack server never sees email passwords, and vice versa (rule in CLAUDE.md).
+- **Test:** `uv run pytest tests/safety/test_approval.py`
+- **Expected:** `5 passed`
+
+
 
 
 

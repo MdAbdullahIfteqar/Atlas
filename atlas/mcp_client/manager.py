@@ -37,6 +37,13 @@ def _server_env(spec: dict[str, Any]) -> dict[str, str]:
     return {**env, **spec.get("env", {})}
 
 
+def _audit_call(name: str, args: dict[str, Any], status: str, duration_s: float) -> None:
+    """Log one MCP tool call (arguments only as a hash) to data/audit/mcp.jsonl."""
+    from atlas.safety.audit import audit_log
+
+    audit_log({"tool": name, "args": args, "result_status": status, "duration_s": duration_s})
+
+
 class MCPManager:
     """Sessions to several MCP servers behind one synchronous facade."""
 
@@ -49,7 +56,8 @@ class MCPManager:
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._stack: AsyncExitStack | None = None
-        self.audit_hook: Any = None  # set in Commit 69: called after every tool call
+        # Called after every tool call (default: the MCP audit log; tests may replace it).
+        self.audit_hook: Any = _audit_call
 
     @classmethod
     def from_config(cls, path: str | Path, in_memory: dict[str, Any] | None = None) -> MCPManager:

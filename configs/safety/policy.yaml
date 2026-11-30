@@ -1,0 +1,8 @@
+# Approval policy: calls matching an allow rule run without asking; everything else goes to the
+# fallback gate (terminal or Slack). Tool names without the server prefix match any server.
+rules:
+  - tool: save_note                 # writing our own notes is always fine
+    decision: allow
+  - tool: post_message              # posting to the test channel is fine
+    when: {channel: "#atlas-test"}
+    decision: allow
