@@ -6,8 +6,10 @@ network, slow) so they're skipped by default. To add a store: implement VectorSt
 one pytest.param here.
 """
 
+import sys
 import uuid
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -31,6 +33,23 @@ def _weaviate(name: str) -> VectorStore:
     return WeaviateStore(collection=name.replace("-", "_"))
 
 
+def _milvus_server(name: str) -> VectorStore:
+    """Milvus standalone (compose profile "milvus"); a unique collection per test."""
+    from atlas.stores.milvus_store import MilvusStore
+
+    return MilvusStore(collection=name.replace("-", "_"), dim=DIM)
+
+
+def _milvus_lite(name: str) -> VectorStore:
+    """Milvus Lite in a temp file: no Docker needed (no Windows build, so skipped there)."""
+    import tempfile
+
+    from atlas.stores.milvus_store import MilvusStore
+
+    path = Path(tempfile.mkdtemp()) / "milvus_lite.db"
+    return MilvusStore(uri=str(path), collection=name.replace("-", "_"), dim=DIM)
+
+
 DIM = 5
 VECS = np.eye(DIM, dtype=np.float32)  # doc i's vector is the i-th unit vector
 CHUNKS = [
@@ -49,6 +68,15 @@ STORES = [
     pytest.param(lambda name: ChromaStore(collection=name, in_memory=True), id="chroma"),
     pytest.param(_pgvector, id="pgvector", marks=pytest.mark.integration),
     pytest.param(_weaviate, id="weaviate", marks=pytest.mark.integration),
+    pytest.param(_milvus_server, id="milvus-server", marks=pytest.mark.integration),
+    pytest.param(
+        _milvus_lite,
+        id="milvus-lite",
+        marks=[
+            pytest.mark.slow,
+            pytest.mark.skipif(sys.platform == "win32", reason="Milvus Lite has no Windows build"),
+        ],
+    ),
 ]
 
 

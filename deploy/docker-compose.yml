@@ -101,8 +101,39 @@ services:
       - "50051:50051"
     restart: unless-stopped
 
+  # Milvus standalone, only with `docker compose --profile milvus up -d` (it's the heaviest).
+  # Single-container "embedded" mode: built-in etcd and local-disk storage. Milvus's classic
+  # compose also runs MinIO, but MinIO's images are no longer published on Docker Hub.
+  milvus:
+    image: milvusdb/milvus:v2.6.4
+    profiles: ["milvus"]
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local                          # vectors on the volume, not S3/MinIO
+      DEPLOY_MODE: STANDALONE
+    volumes:
+      - milvusdata:/var/lib/milvus
+      - ./milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml
+      - ./milvus/user.yaml:/milvus/configs/user.yaml
+    ports:
+      - "19530:19530"   # gRPC API (pymilvus)
+      - "9091:9091"     # health and metrics
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
 # Named volumes managed by Docker (`docker volume ls` shows atlas_pgdata).
 volumes:
   pgdata:
   pgvectordata:
   weaviatedata:
+  milvusdata:

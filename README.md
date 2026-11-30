@@ -789,6 +789,33 @@ skipped by default. Select them with `-m`:
   contract tests plus the native hybrid test, each in its own collection, deleted afterwards.
 - **Expected:** `5 passed`
 
+### Milvus
+
+- **What it does:** `MilvusStore` uses a Milvus collection.
+  - Schema: `chunk_id` (varchar primary key), `doc_id`, `text`, `metadata` (JSON) and
+    `embedding` (float vector), with an HNSW index on COSINE similarity and strong consistency.
+  - `where` becomes a Milvus filter expression such as `metadata["year"] == 2014`.
+  - It runs standalone here and becomes a cluster in Stage 12.
+- **Milvus Lite vs standalone:**
+  - **Lite:** `uri: ./data/milvus_lite.db` runs Milvus inside the Python process with no Docker,
+    which is good for laptops and CI. It has no Windows build, so on Windows use standalone.
+  - **Standalone:** `uri: http://localhost:19530` is a real server. It starts only when asked:
+
+    ```bash
+    docker compose -f deploy/docker-compose.yml --profile milvus up -d
+    ```
+
+    It runs in Milvus's single-container embedded mode (built-in etcd, local storage). The
+    classic etcd + MinIO + Milvus compose can't be used because MinIO's images are no longer on
+    Docker Hub.
+- **Config:** `retrieval.store: {type: milvus, uri: "http://localhost:19530", collection:
+  atlas_chunks, dim: 384}`
+- **Test:**
+  - Lite (Linux and macOS only): `uv run pytest tests/stores -m slow -k milvus`
+  - Standalone: start the profile, then `uv run pytest tests/stores -m integration -k milvus`
+- **Expected:** standalone `4 passed`; Lite `4 passed` on Linux/macOS (skipped on Windows).
+
+
 
 
 
