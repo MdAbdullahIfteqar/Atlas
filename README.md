@@ -1972,6 +1972,44 @@ skipped by default. Select them with `-m`:
 
 ## Stage 11 — LangGraph agent
 
+Stage 11 replaces one-shot chains with a stateful LangGraph agent
+([atlas/agents](atlas/agents)). It routes each message, retrieves and grades evidence, rewrites
+weak queries, generates and verifies a cited answer, and acts through tools with approval.
+
+### Agent state and router
+
+- **State** ([atlas/agents/state.py](atlas/agents/state.py)):
+  - `messages`: the conversation (LangGraph's `add_messages` reducer appends).
+  - `question`: the current user message.
+  - `route`: `direct`, `retrieve` or `tool`.
+  - `queries`: the question, then each rewrite.
+  - `documents`: the retrieved chunks.
+  - `grades`: relevance of each retrieved chunk.
+  - `rewrites`: the number of query rewrites so far.
+  - `answer`: an AtlasAnswer dict, or the action's final text.
+  - `verdict`: the verifier result `{passed, reasons}`.
+  - `tool_steps`: tool calls made by the act node.
+  - `plan`: sub-questions from the planner.
+  - `errors`: problems the agent recovered from (appended).
+  - `path`: the nodes visited, in order (appended).
+- **Router** (prompt `v006_router`, JSON `{route, reason}`):
+  - **retrieve:** factual biomedical questions.
+  - **tool:** share, post, save, send, email or calculate requests.
+  - **direct:** greetings and questions about the assistant.
+  - Invalid router output twice in a row falls back to `retrieve` and records an error.
+- **Settings:** the `agent:` section of the config (e.g. `grade_threshold`, `max_rewrites`).
+- **Example:**
+
+  ```text
+  > uv run atlas agent "hello, what can you do?"
+  I answer biomedical research questions from a PubMed corpus, with citations ...
+  path: router -> direct_answer
+  ```
+
+- **Test:** `uv run pytest tests/agents/test_router.py`
+- **Expected:** `4 passed`
+
+
 ## Stage 12 — Distributed deployment
 
 ## Stage 13 — Harness engineering

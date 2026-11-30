@@ -932,6 +932,33 @@ def share(
     typer.echo(f"posted: {result.posted}")
 
 
+# `atlas agent "question"`: the LangGraph agent (Stage 11).
+@app.command("agent")
+def agent(
+    question: Annotated[str, typer.Argument(help="Your question or request.")],
+    config: Annotated[Path, typer.Option(exists=True, help="Atlas config.")] = Path(
+        "configs/default.yaml"
+    ),
+) -> None:
+    """Run the agent once; print the answer and the path of nodes it took."""
+    import json
+
+    from atlas.agents.factory import build_deps
+    from atlas.agents.graph import build_agent_graph, run_agent
+
+    graph = build_agent_graph(build_deps(_load_or_exit(config, None)))
+    out = run_agent(graph, question)
+    answer = out.get("answer") or {}
+    typer.echo(answer.get("answer", "") if isinstance(answer, dict) else str(answer))
+    if isinstance(answer, dict) and answer.get("decision"):
+        typer.echo(
+            json.dumps({k: answer[k] for k in ("decision", "cited_chunk_ids") if k in answer})
+        )
+    typer.echo("path: " + " -> ".join(out.get("path", [])))
+    for err in out.get("errors", []):
+        typer.echo(f"warning: {err}", err=True)
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

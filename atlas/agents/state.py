@@ -1,0 +1,51 @@
+"""The agent's state: what every node reads and the updates it returns.
+
+LangGraph merges each node's returned dict into the state. Fields with a reducer (Annotated
+with a function) are combined instead of replaced: messages use add_messages (append, or
+replace by id), path and errors are appended with operator.add.
+"""
+
+# Read type hints lazily, as in the other atlas modules.
+from __future__ import annotations
+
+import operator
+from dataclasses import dataclass, field
+from typing import Annotated, Any, Literal, TypedDict
+
+from langgraph.graph.message import add_messages
+
+Route = Literal["direct", "retrieve", "tool"]
+
+
+class AgentState(TypedDict, total=False):
+    """Everything the agent knows about one conversation turn (and, with a thread, earlier ones)."""
+
+    messages: Annotated[list[Any], add_messages]  # the conversation (LangChain messages)
+    question: str  # the current user message
+    route: Route  # router decision
+    queries: list[str]  # the question, then each rewrite
+    documents: list[dict[str, Any]]  # retrieved chunks {chunk_id, doc_id, text, score}
+    grades: list[bool]  # relevance of each retrieved document, before filtering
+    rewrites: int  # how many query rewrites so far
+    answer: dict[str, Any] | None  # AtlasAnswer as a dict (or {"answer": text} for actions)
+    verdict: dict[str, Any] | None  # {"passed": bool, "reasons": [...]}
+    tool_steps: list[dict[str, Any]]  # tool calls made by the act node
+    plan: list[str] | None  # sub-questions from the planner (Commit 75)
+    errors: Annotated[list[str], operator.add]  # problems we recovered from
+    path: Annotated[list[str], operator.add]  # node names visited, in order
+
+
+@dataclass
+class AgentDeps:
+    """What the nodes need, built once per graph. Unused parts may be None."""
+
+    llm: Any
+    retriever: Any = None  # .retrieve(query, k) -> hits
+    reranker: Any = None  # .score(query, texts) -> scores (cross-encoder)
+    registry: Any = None  # ToolRegistry (built-in + MCP tools)
+    gate: Any = None  # ApprovalGate for side-effect tools
+    settings: dict[str, Any] = field(default_factory=dict)  # grade_threshold, k, ...
+
+    def get(self, key: str, default: Any) -> Any:
+        """A setting with a default."""
+        return self.settings.get(key, default)
