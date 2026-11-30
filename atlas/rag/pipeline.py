@@ -52,6 +52,8 @@ def build_rag(
         fn = build_llamaindex_engine(None, None, llm, cfg.prompt_id, k, retriever=retriever)
     else:
         fn = build_rag_chain(retriever, llm, prompt_id=cfg.prompt_id, k=k).invoke
+    if cfg.guardrails.get("input"):
+        fn = with_input_guard(fn, cfg.guardrails["input"])
     from atlas.observability.langsmith import traced
     from atlas.prompts import load_prompt
 
@@ -96,3 +98,21 @@ def build_json_rag(
         return RagAnswer(parsed.answer, parsed.decision, cited, contexts, structured=parsed)
 
     return answer
+
+
+INPUT_REFUSAL = "I can't help with that request."
+
+
+def with_input_guard(fn: Callable[[str], RagAnswer], guard_cfg: dict[str, Any]) -> Callable:
+    """Check every question first: blocked -> a refusal; PII redacted before retrieval."""
+    from atlas.guardrails.input import build_input_guard
+
+    guard = build_input_guard(guard_cfg)
+
+    def guarded(question: str) -> RagAnswer:
+        result = guard.check(question)
+        if not result.allowed:
+            return RagAnswer(f"{INPUT_REFUSAL} ({', '.join(result.reasons)})", None, [], [])
+        return fn(result.redacted_text or question)
+
+    return guarded

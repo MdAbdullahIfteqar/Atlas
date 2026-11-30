@@ -1631,6 +1631,37 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/tools/test_loop.py` (scripted FakeLLM tool calls)
 - **Expected:** `5 passed`
 
+### Input guardrails
+
+- **What it does:** checks every question before it reaches the model (`atlas.guardrails.input`).
+  The RAG pipeline (and so `atlas ask`) applies the guard when `guardrails.input` is set. A
+  blocked question gets a refusal ("I can't help with that request. (<reasons>)") without any
+  retrieval or model call.
+  - **InjectionCheck:** phrases that try to override instructions or extract the prompt
+    ("ignore previous instructions", "you are now", "system prompt", "reveal your
+    instructions", …), plus an optional classifier hook. Reason `prompt_injection`.
+  - **PIICheck:** emails, phone numbers, US SSNs, and card numbers (Luhn-checked, so random
+    16-digit numbers don't count). `redact` replaces them with `[EMAIL]`, `[PHONE]`, `[SSN]` or
+    `[CARD]` and continues; `block` stops the request. Reasons `pii_<kind>`.
+  - **TopicCheck:** cosine similarity between the question's embedding and the domain
+    centroid. Below the threshold, the reason is `off_topic`.
+- **Config:**
+
+  ```yaml
+  guardrails:
+    input:
+      mode: block # block | warn (warn lets everything through but reports reasons)
+      pii_action: redact # redact | block
+      topic: {enabled: true, threshold: 0.25} # tune the threshold on real questions
+  ```
+
+- **Rebuild the topic centroid:** `uv run atlas guardrails build-centroid --n 200` saves the mean
+  embedding of 200 `pqa_artificial` training questions to
+  `data/processed/topic_centroid.npy`.
+- **Test:** `uv run pytest tests/guardrails/test_input.py`
+- **Expected:** `6 passed` (5 checks plus the pipeline refusal)
+
+
 
 
 

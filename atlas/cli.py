@@ -774,6 +774,26 @@ def report_comparison(
     typer.echo(out["markdown"])
 
 
+# `atlas guardrails ...`: guardrail setup.
+guardrails_app = typer.Typer(help="Guardrail commands.", no_args_is_help=True)
+app.add_typer(guardrails_app, name="guardrails")
+
+
+@guardrails_app.command("build-centroid")
+def guardrails_build_centroid(
+    n: Annotated[int, typer.Option(help="Training questions to average.")] = 200,
+) -> None:
+    """Save the topic centroid (mean embedding of n pqa_artificial questions) for TopicCheck."""
+    from itertools import islice
+
+    from atlas.data.pubmedqa import load_split
+    from atlas.embed.st import Embedder
+    from atlas.guardrails.input import build_centroid
+
+    questions = [r["question"] for r in islice(load_split("pqa_artificial"), n)]
+    typer.echo(f"saved {build_centroid(Embedder(), questions)} from {len(questions)} questions")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
