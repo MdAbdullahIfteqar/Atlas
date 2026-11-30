@@ -1317,6 +1317,29 @@ skipped by default. Select them with `-m`:
 - **Expected:** unit `3 passed, 1 deselected`. On GPU, `1 passed`: the 4-bit model is under 40%
   of its bf16 size and still generates.
 
+### QLoRA training
+
+- **What it does:** trains the same LoRA adapter as Stage 6 on top of a 4-bit (NF4) base model.
+  - The base is loaded with `load_4bit_model`, which cuts its memory about 4Ã—.
+  - The optimizer is `paged_adamw_8bit`: 8-bit optimizer states that page to CPU RAM on
+    memory spikes.
+  - The adapter config (rank, alpha, target modules) is identical, so LoRA vs QLoRA compares
+    only the cost and quality effect of quantizing the base.
+  - LoRA and QLoRA share all training code (`atlas/finetune/common.py`). Both record
+    `peak_vram_gb` and `train_hours` in `atlas_meta.json` and MLflow.
+- **Config:** [configs/finetune/qlora_base.yaml](configs/finetune/qlora_base.yaml) has
+  `extends: lora_base.yaml`, plus a `quant` block and `train.optim`. `extends:` works in every
+  config loader: the parent is deep-merged first, then the child's keys win.
+- **Run** (CUDA GPU): `uv run atlas finetune qlora --config configs/finetune/qlora_base.yaml`
+- **Expected memory:** roughly 12â€“20 GB for an 8B model, so it fits a 24 GB card. Measure yours:
+  it's printed as `peak_vram_gb`.
+- **Test:**
+  - Unit: `uv run pytest tests/finetune/test_qlora.py`
+  - GPU: `uv run pytest tests/finetune/test_qlora.py -m gpu`, a 5-step run on
+    `facebook/opt-125m`.
+- **Expected:** unit `2 passed, 1 deselected`; GPU `1 passed`.
+
+
 
 ## Stage 8 — Comparison and serving
 

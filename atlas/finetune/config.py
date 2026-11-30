@@ -10,10 +10,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import yaml
 from pydantic import BaseModel
 
-from atlas.config import apply_overrides, interpolate_env
+from atlas.config import apply_overrides, interpolate_env, read_yaml
 
 
 class LoraSettings(BaseModel):
@@ -67,6 +66,6 @@ class FinetuneConfig(BaseModel):
 
 def load_finetune_config(path: str | Path, overrides: list[str] | None = None) -> FinetuneConfig:
     """Read a fine-tuning YAML, interpolate ${VAR}, apply --set overrides, validate."""
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    data = read_yaml(path)  # resolves `extends:` (QLoRA configs extend the LoRA one)
     data = apply_overrides(interpolate_env(data), overrides or [])
     return FinetuneConfig.model_validate(data)

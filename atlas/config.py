@@ -103,13 +103,36 @@ def apply_overrides(data: dict[str, Any], overrides: list[str]) -> dict[str, Any
     return data
 
 
-def load_config(path: str | Path, overrides: list[str] | None = None) -> AtlasConfig:
-    """Load a YAML config, interpolate env vars, apply overrides, and validate it."""
-    # safe_load builds plain Python types only (never runs code from the file).
-    # An empty file gives None, so fall back to {}.
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+def deep_merge(base: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
+    """Merge child into base: nested dicts merge key by key, anything else in child wins."""
+    out = dict(base)
+    for key, value in child.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def read_yaml(path: str | Path) -> dict[str, Any]:
+    """Read a YAML mapping; `extends: other.yaml` (relative to this file) is merged in first.
+
+    The parent is read the same way, so chains of extends work; the child's keys win.
+    """
+    path = Path(path)
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise ValueError(f"{path}: top level must be a mapping")
+    parent = data.pop("extends", None)
+    if parent:
+        data = deep_merge(read_yaml(path.parent / parent), data)
+    return data
+
+
+def load_config(path: str | Path, overrides: list[str] | None = None) -> AtlasConfig:
+    """Load a YAML config, interpolate env vars, apply overrides, and validate it."""
+    # step 1: safe_load (plain Python types only, never runs code), plus `extends:` parents.
+    data = read_yaml(path)
 
     data = interpolate_env(data)  # step 2: ${VAR}
     data = apply_overrides(data, overrides or [])  # step 3: key=value overrides

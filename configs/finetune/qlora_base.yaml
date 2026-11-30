@@ -1,0 +1,11 @@
+# QLoRA: the champion LoRA settings on a 4-bit base model. Only the differences are listed;
+# everything else comes from lora_base.yaml (`extends` is deep-merged, keys here win).
+# Run: atlas finetune qlora --config configs/finetune/qlora_base.yaml   (CUDA GPU required)
+extends: lora_base.yaml
+output_dir: outputs/qlora/base
+quant:
+  type: nf4                # 4-bit "normal float" weights
+  double_quant: true       # also quantize the per-block scales (~0.4 bit/weight saved)
+  compute_dtype: bf16      # matmuls run in bf16
+train:
+  optim: paged_adamw_8bit  # 8-bit optimizer states, paged to CPU RAM on memory spikes

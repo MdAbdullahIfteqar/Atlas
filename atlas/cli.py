@@ -629,6 +629,25 @@ def report_lora() -> None:
     typer.echo(path.read_text(encoding="utf-8"))
 
 
+@finetune_app.command("qlora")
+def finetune_qlora(
+    config: Annotated[
+        Path,
+        typer.Option("--config", "-c", exists=True, dir_okay=False, help="Fine-tuning YAML."),
+    ] = Path("configs/finetune/qlora_base.yaml"),
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+) -> None:
+    """Train the LoRA adapter on a 4-bit base model (QLoRA; needs a CUDA GPU)."""
+    import json
+
+    from atlas.finetune.config import load_finetune_config
+    from atlas.finetune.qlora import train_qlora
+
+    meta = train_qlora(load_finetune_config(config, overrides))
+    keys = ("trainable_pct", "final_train_loss", "eval_loss", "peak_vram_gb", "train_hours")
+    typer.echo(json.dumps({k: meta.get(k) for k in keys}, indent=2))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
