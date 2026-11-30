@@ -1,0 +1,7 @@
+# atlas-email MCP server settings. Credentials come from the environment (.env), never here:
+#   EMAIL_USER          the mailbox address
+#   EMAIL_APP_PASSWORD  an app password (not your account password)
+imap_host: imap.gmail.com
+smtp_host: smtp.gmail.com
+allowed_recipient_domains: ["example.org"]   # send_draft refuses any other recipient domain
+dry_run: false                               # true: send_draft reports what it would send

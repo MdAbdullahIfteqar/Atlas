@@ -1810,6 +1810,31 @@ skipped by default. Select them with `-m`:
   - With `SLACK_BOT_TOKEN` and `#atlas-test`: `uv run pytest tests/mcp/test_slack_server.py -m network`
 - **Expected:** unit `4 passed, 1 deselected`; network `1 passed`.
 
+### Email server
+
+- **What it does:** `atlas-email` searches an inbox over IMAP and sends email over SMTP, only to
+  allow-listed recipient domains.
+  - **Tools:**
+    - `search_inbox(query, limit=10)` → `[{uid, from, subject, date, snippet}]`
+    - `read_email(uid)`: the plain-text body.
+    - `draft_email(to, subject, body)` → `{draft_id}`, saved in `data/drafts/`. Nothing leaves
+      Atlas at this step.
+    - `send_draft(draft_id)`: the side effect.
+- **App password:** use an app password, not your account password (e.g. Google Account →
+  Security → 2-Step Verification → App passwords). Put `EMAIL_USER` and `EMAIL_APP_PASSWORD` in
+  `.env`.
+- **Config** ([configs/mcp/email.yaml](configs/mcp/email.yaml)): `imap_host`, `smtp_host`,
+  `allowed_recipient_domains`, `dry_run`.
+- **Domain allow-list:** `send_draft` refuses a draft if any recipient's domain isn't listed.
+- **Draft → send:** drafting and sending are separate tools, so the exact message can be
+  reviewed and approved before anything is sent.
+- **Audit:** every send appends `{time, draft_id, recipients, chars}` to
+  `data/audit/email.jsonl`, with no body.
+- **Run:** `uv run atlas mcp serve email`
+- **Test:** `uv run pytest tests/mcp/test_email_server.py` (IMAP and SMTP mocked)
+- **Expected:** `5 passed`
+
+
 
 
 

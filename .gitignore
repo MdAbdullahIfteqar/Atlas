@@ -41,3 +41,5 @@ data/trulens.sqlite
 data/notes.db
 # Audit logs of side-effect actions (Slack posts, emails, MCP calls)
 data/audit/
+# Email drafts (atlas-email MCP server)
+data/drafts/

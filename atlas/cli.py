@@ -816,6 +816,7 @@ MCP_SERVERS = {
     "retrieval": "atlas.mcp_servers.retrieval_server",
     "notes": "atlas.mcp_servers.notes_server",
     "slack": "atlas.mcp_servers.slack_server",
+    "email": "atlas.mcp_servers.email_server",
 }
 
 
