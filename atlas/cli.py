@@ -286,12 +286,19 @@ def search(
     query: Annotated[str, typer.Argument(help="The question to search for.")],
     k: Annotated[int, typer.Option(help="Number of results.")] = 5,
     strategy: Annotated[str, typer.Option(help="Which chunk index to search.")] = "fixed",
+    retriever: Annotated[str, typer.Option(help="dense (FAISS) or bm25 (keywords).")] = "dense",
 ) -> None:
     """Print the k best chunks for a query: rank, score, chunk id and the start of the text."""
-    from atlas.retrieve.indexes import load_semantic_retriever
+    from atlas.retrieve.indexes import load_bm25_retriever, load_semantic_retriever
 
-    retriever = load_semantic_retriever(strategy, build_if_missing=False)
-    for rank, hit in enumerate(retriever.retrieve(query, k), start=1):
+    if retriever == "bm25":
+        engine = load_bm25_retriever(strategy)  # built from the chunk file on first use
+    elif retriever == "dense":
+        engine = load_semantic_retriever(strategy, build_if_missing=False)
+    else:
+        typer.echo("Error: --retriever must be dense or bm25", err=True)
+        raise typer.Exit(code=2)
+    for rank, hit in enumerate(engine.retrieve(query, k), start=1):
         typer.echo(f"{rank}. {hit.score:.3f}  {hit.chunk_id}  {hit.text[:80]!r}")
 
 

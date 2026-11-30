@@ -695,6 +695,23 @@ skipped by default. Select them with `-m`:
 
 ## Stage 4 — Hybrid search and vector DB bake-off
 
+### BM25
+
+- **What it does:** BM25 keyword retrieval (`rank_bm25.BM25Okapi`, k1=1.5, b=0.75). A chunk
+  scores higher the more often it contains the query's words and the rarer those words are in
+  the corpus. The tokenizer lowercases, keeps hyphenated terms whole (`il-6`, `covid-19`) and
+  removes English stopwords.
+  - A query of only stopwords returns an empty list.
+  - Chunks that score 0 are never returned.
+- **When it helps:** exact terms that embeddings blur together, such as drug names, gene and
+  protein ids, and abbreviations. Its weakness is paraphrases (`heart attack` vs. `myocardial
+  infarction`), which is why Stage 4 combines it with dense search.
+- **Run:** `uv run atlas search --retriever bm25 "IL-6 levels in sepsis" --k 5`. The index is
+  built from `chunks_fixed.jsonl` on first use and cached as `data/processed/bm25_fixed.pkl`.
+- **Test:** `uv run pytest tests/retrieve/test_bm25.py`
+- **Expected:** `4 passed`
+
+
 ## Stage 5 — Eval harness
 
 ## Stage 6 — LoRA

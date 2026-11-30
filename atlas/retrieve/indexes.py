@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from atlas.ingest.corpus import PROCESSED_DIR, load_corpus
 from atlas.jsonl import read_jsonl, write_jsonl
@@ -61,3 +62,15 @@ def load_semantic_retriever(strategy: str, build_if_missing: bool = True) -> Sem
         build_faiss_index(strategy)
     model = (directory / "embed_model.txt").read_text(encoding="utf-8").strip()
     return SemanticRetriever(Embedder(model_name=model), FaissStore.load(directory))
+
+
+def load_bm25_retriever(strategy: str) -> Any:
+    """A BM25Retriever over chunks_<strategy>.jsonl, cached as data/processed/bm25_<s>.pkl."""
+    from atlas.retrieve.bm25 import BM25Retriever
+
+    path = PROCESSED_DIR / f"bm25_{strategy}.pkl"
+    if path.exists():
+        return BM25Retriever.load(path)
+    bm25 = BM25Retriever(read_jsonl(ensure_chunks(strategy)))
+    bm25.save(path)
+    return bm25
