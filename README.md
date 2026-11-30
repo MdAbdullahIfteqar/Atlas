@@ -1834,6 +1834,49 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/mcp/test_email_server.py` (IMAP and SMTP mocked)
 - **Expected:** `5 passed`
 
+### MCP client
+
+- **What it does:** at startup, `atlas.mcp_client.MCPManager` connects to the servers in
+  [configs/mcp/servers.yaml](configs/mcp/servers.yaml) (stdio or streamable HTTP) and discovers
+  their tools. `register_mcp_tools(registry, manager)` then adds them to the same tool registry
+  and loop as the built-in tools.
+  - Each MCP tool gets a Pydantic argument model built from its JSON input schema, so arguments
+    are validated before the call.
+  - `side_effect_tools` go through the approval gate.
+  - The built-in `send_message` now routes to `atlas-slack__post_message`.
+  - Disabled servers are skipped. An unreachable server is logged and the rest still connect.
+- **Config format:**
+
+  ```yaml
+  servers:
+    - name: atlas-slack
+      transport: stdio # or http, with url:
+      command: uv
+      args: [run, atlas, mcp, serve, slack]
+      env_from: [SLACK_BOT_TOKEN] # the only secrets this server process receives
+      enabled: true
+      side_effect_tools: [post_message]
+  ```
+
+- **Tool naming:** `<server>__<tool>`, e.g. `atlas-notes__save_note`, so two servers can share a
+  tool name.
+- **Commands:** `uv run atlas mcp tools` lists every discovered tool, for example:
+
+  ```text
+  atlas-notes__get_note: Get one note by id.
+  atlas-notes__save_note [side effect]: Save a note (side effect: writes to the notes database).
+  atlas-retrieval__search: Search the corpus; returns the k best chunks with ids, scores and text.
+  atlas-slack__post_message [side effect]: Post a message (side effect: visible to the channel).
+  ```
+
+  `uv run atlas mcp call atlas-notes__list_notes '{}'` calls one tool directly. That's for
+  manual testing only, with no approval gate.
+- **Add a third-party MCP server:** add an entry with its command (or URL), list its side-effect
+  tools, and pass only the environment variables it needs in `env_from`.
+- **Test:** `uv run pytest tests/mcp/test_client_bridge.py` (notes and echo servers in-process)
+- **Expected:** `5 passed`
+
+
 
 
 

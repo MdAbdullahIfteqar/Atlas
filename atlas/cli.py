@@ -841,6 +841,41 @@ def mcp_serve(
         server.run("stdio")
 
 
+@mcp_app.command("tools")
+def mcp_tools(
+    config: Annotated[Path, typer.Option(exists=True, help="servers.yaml")] = Path(
+        "configs/mcp/servers.yaml"
+    ),
+) -> None:
+    """Connect to every enabled MCP server and list the discovered tools."""
+    from atlas.mcp_client.manager import MCPManager
+
+    with MCPManager.from_config(config) as manager:
+        side = manager.side_effect_tools()
+        for tool in manager.list_tools():
+            flag = " [side effect]" if tool["name"] in side else ""
+            typer.echo(f"{tool['name']}{flag}: {tool['description'].splitlines()[0][:80]}")
+        for name, err in manager.errors.items():
+            typer.echo(f"(unavailable) {name}: {err[:120]}", err=True)
+
+
+@mcp_app.command("call")
+def mcp_call(
+    name: Annotated[str, typer.Argument(help="Full tool name, e.g. atlas-notes__list_notes.")],
+    args: Annotated[str, typer.Argument(help="JSON arguments.")] = "{}",
+    config: Annotated[Path, typer.Option(exists=True, help="servers.yaml")] = Path(
+        "configs/mcp/servers.yaml"
+    ),
+) -> None:
+    """Call one MCP tool directly (no approval gate: for manual testing only)."""
+    import json
+
+    from atlas.mcp_client.manager import MCPManager
+
+    with MCPManager.from_config(config) as manager:
+        typer.echo(json.dumps(manager.call(name, json.loads(args)), indent=2, default=str))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
