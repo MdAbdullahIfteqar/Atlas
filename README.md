@@ -1726,6 +1726,38 @@ skipped by default. Select them with `-m`:
 
 ## Stage 10 — MCP
 
+### atlas-retrieval server
+
+- **What it does:** an MCP server, so any MCP client (Claude Desktop, the MCP Inspector, other
+  agents) can search the corpus and get cited answers. It's built with the MCP Python SDK 2.x
+  (`MCPServer`, the renamed FastMCP). The retriever and the RAG pipeline are built once at
+  startup from `configs/default.yaml`, with input and output guardrails on.
+  - **Tools:**
+    - `search(query, k=5)` → `[{chunk_id, doc_id, score, text}]`
+    - `get_chunk(chunk_id)` → `{chunk_id, doc_id, text}`
+    - `answer_with_citations(question)` → an AtlasAnswer-shaped dict
+  - **Resource template:** `doc://{doc_id}` gives the full abstract (text/plain).
+  - **Prompt:** `evidence_summary(topic)`.
+- **Run:**
+  - stdio: `uv run atlas mcp serve retrieval`
+  - streamable HTTP: `uv run atlas mcp serve retrieval --transport http --port 8765`, then
+    connect to `http://127.0.0.1:8765/mcp`
+- **Connect from an MCP client** (e.g. Claude Desktop's config):
+
+  ```json
+  {"mcpServers": {"atlas-retrieval": {
+    "command": "uv",
+    "args": ["--directory", "D:/projects/llm/atlas", "run", "atlas", "mcp", "serve", "retrieval"]
+  }}}
+  ```
+
+- **Inspect:** `npx @modelcontextprotocol/inspector uv run atlas mcp serve retrieval` opens the
+  Inspector UI, where you can call `search` and read `doc://…` resources.
+- **Test:** `uv run pytest tests/mcp/test_retrieval_server.py` (an in-memory MCP session with
+  stub retrieval)
+- **Expected:** `5 passed`
+
+
 ## Stage 11 — LangGraph agent
 
 ## Stage 12 — Distributed deployment

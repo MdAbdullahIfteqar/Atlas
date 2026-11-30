@@ -808,6 +808,34 @@ def eval_stage9(
         typer.echo(f"{name}: {value:.4f}")
 
 
+# `atlas mcp ...`: Atlas's MCP servers (and, from Commit 68, the MCP client).
+mcp_app = typer.Typer(help="MCP servers and client.", no_args_is_help=True)
+app.add_typer(mcp_app, name="mcp")
+
+MCP_SERVERS = {"retrieval": "atlas.mcp_servers.retrieval_server"}
+
+
+@mcp_app.command("serve")
+def mcp_serve(
+    name: Annotated[str, typer.Argument(help="Which server: " + ", ".join(MCP_SERVERS))],
+    transport: Annotated[str, typer.Option(help="stdio or http (streamable HTTP).")] = "stdio",
+    port: Annotated[int, typer.Option(help="Port for --transport http.")] = 8765,
+) -> None:
+    """Run one Atlas MCP server (stdio for desktop clients, http for remote ones)."""
+    import importlib
+
+    if name not in MCP_SERVERS:
+        typer.echo(
+            f"Error: unknown server {name!r}; choose from {', '.join(MCP_SERVERS)}", err=True
+        )
+        raise typer.Exit(code=2)
+    server = importlib.import_module(MCP_SERVERS[name]).build_server()
+    if transport == "http":
+        server.run("streamable-http", port=port)  # http://127.0.0.1:<port>/mcp
+    else:
+        server.run("stdio")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

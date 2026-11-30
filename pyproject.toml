@@ -21,6 +21,7 @@ dependencies = [
     "langsmith>=0.16.3",              # tracing, datasets and experiments (Stage 5)
     "llama-index-core>=0.14.26",     # Document objects, sentence splitter, query engine
     "matplotlib>=3.11.2",             # charts in the comparison report (Stage 8)
+    "mcp>=2.3.0",                    # Model Context Protocol SDK: servers + client (Stage 10)
     "milvus-lite>=2.4 ; sys_platform != 'win32'",  # Milvus Lite (no Windows build)
     "mlflow>=3.18.0",               # experiment tracking client; same version as the server image
     "numpy>=2.4.6",                  # vectors: embeddings and vector-store inputs
@@ -33,6 +34,7 @@ dependencies = [
     "ragas>=0.4.4",                  # RAG metrics: faithfulness, relevancy, context P/R
     "rank-bm25>=0.2.2",              # BM25 keyword retrieval (Stage 4)
     "scikit-learn>=1.9.1",          # eval metrics: accuracy, macro-F1 (atlas/eval/)
+    "slack-sdk>=3.48.0",              # Slack Web API client (Slack MCP server)
     "trulens>=2.16.0",                # RAG triad feedback + dashboard (Stage 5)
     "trulens-providers-openai>=2.16.0",  # TruLens judge via any OpenAI-compatible server
     "typer>=0.29.3",                # command-line interface built from type hints (atlas/cli.py)
