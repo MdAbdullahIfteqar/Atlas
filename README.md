@@ -537,22 +537,26 @@ skipped by default. Select them with `-m`:
   - **recall@k:** the share of relevant documents found in the top k documents.
   - **MRR:** the mean of 1/rank of the first relevant document, or 0 when it isn't retrieved.
 - **Report:** `eval/reports/stage2_chunking.md`
-- **Results** (fill in from the report):
+- **Results** (FAISS flat, all-MiniLM-L6-v2, first 100 test questions):
 
   | chunker | recall@1 | recall@5 | recall@10 | MRR |
   |---|---|---|---|---|
-  | fixed | | | | |
-  | recursive | | | | |
-  | semantic | | | | |
+  | fixed | 0.910 | 0.980 | 0.980 | 0.941 |
+  | recursive | 0.920 | 0.970 | 0.980 | **0.946** |
+  | semantic | 0.850 | 0.960 | 0.980 | 0.900 |
+
+  **Chosen for Stage 3: recursive.** It has the best recall@1 and MRR. fixed is 0.01 higher at
+  recall@5, which is one question out of 100. semantic ranks the right abstract lower: its MRR
+  is 0.04 lower.
 
 - **Test:** `uv run pytest tests/eval/test_retrieval_metrics.py`
 - **Expected:** `4 passed`
 
 ### Stage 2 exit criteria
 
-- [ ] `corpus.jsonl` built and all three chunk files written
-- [ ] `atlas eval retrieval` run, results table filled in, and `stage2_chunking.md` committed
-- [ ] Chunker chosen for Stage 3 (highest recall@5 / MRR)
+- [x] `corpus.jsonl` built and all three chunk files written
+- [x] `atlas eval retrieval` run, results table filled in, and `stage2_chunking.md` committed
+- [x] Chunker chosen for Stage 3 (highest recall@5 / MRR)
 
 
 
