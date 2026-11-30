@@ -11,3 +11,6 @@
 - Every experiment run logs to MLflow through `atlas.tracking.start_run`.
 - Keep changes scoped to the commit described. Don't refactor unrelated code.
 - After changes, run `make lint` and `make test` and fix failures before finishing.
+- Any tool or MCP call with side effects (sending messages, emails, writing notes) must go through atlas.safety.approval.ApprovalGate. No exceptions, including in tests (tests use an auto-approve or auto-deny gate explicitly).
+- Never put real tokens in tests or fixtures; Slack and email tests use mocks unless marked network.
+- Every tool has a Pydantic argument model; tool arguments from the LLM are validated before execution.
