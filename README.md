@@ -499,6 +499,33 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/embed/test_st.py -m slow`
 - **Expected:** `3 passed`
 
+### FAISS index and search
+
+- **What it does:** `FaissStore` keeps chunk vectors in a FAISS index and returns the k most
+  similar chunks as `Hit(chunk_id, doc_id, score, text, metadata)`. `SemanticRetriever` embeds
+  the query with the same model and searches the store.
+- **Index types** (all use inner product on normalized vectors, which is cosine similarity):
+
+  | type | how it searches | use it when |
+  |---|---|---|
+  | `flat` | exact: compares the query with every vector | up to about 1M vectors (our corpus); the ground truth |
+  | `hnsw` | approximate graph walk, no training | you need fast queries on millions of vectors and can spare memory |
+  | `ivf` | approximate: clusters into `nlist` cells, searches `nprobe` of them; needs training | very large collections where memory matters |
+
+- **Run:**
+
+  ```bash
+  uv run atlas index build --store faiss --strategy fixed --index-type flat
+  uv run atlas search "Does metformin reduce cancer risk?" --k 5
+  ```
+
+  `index build` embeds `chunks_<strategy>.jsonl` and saves `data/processed/index_faiss_<strategy>/`
+  (the index, its chunks, and the embedding model's name). `search` prints 5 lines of
+  `rank. score  chunk_id  'start of text'`. Both need `uv sync --extra hf`.
+- **Test:** `uv run pytest tests/stores/test_faiss.py` uses synthetic vectors, no model.
+- **Expected:** `4 passed`
+
+
 
 
 

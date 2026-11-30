@@ -248,6 +248,67 @@ def embed_chunks(
     typer.echo(f"saved {vecs.shape} to {base.with_suffix('.npy')}")
 
 
+# `atlas index ...`: build vector indexes from chunk files.
+index_app = typer.Typer(help="Vector index commands.", no_args_is_help=True)
+app.add_typer(index_app, name="index")
+
+
+def _index_dir(store: str, strategy: str) -> Path:
+    """Where `atlas index build` saves an index, e.g. data/processed/index_faiss_fixed."""
+    from atlas.ingest.corpus import PROCESSED_DIR
+
+    return PROCESSED_DIR / f"index_{store}_{strategy}"
+
+
+@index_app.command("build")
+def index_build(
+    store: Annotated[str, typer.Option(help="Vector store type.")] = "faiss",
+    strategy: Annotated[str, typer.Option(help="Which chunks_<strategy>.jsonl to index.")] = (
+        "fixed"
+    ),
+    index_type: Annotated[str, typer.Option(help="FAISS index: flat, hnsw or ivf.")] = "flat",
+    model: Annotated[str, typer.Option(help="Embedding model.")] = (
+        "sentence-transformers/all-MiniLM-L6-v2"
+    ),
+) -> None:
+    """Embed chunks_<strategy>.jsonl and save a searchable index."""
+    from atlas.embed.st import Embedder
+    from atlas.ingest.corpus import PROCESSED_DIR
+    from atlas.jsonl import read_jsonl
+    from atlas.stores.faiss_store import FaissStore
+
+    if store != "faiss":
+        typer.echo("Error: only --store faiss is saved to disk; other stores load via config")
+        raise typer.Exit(code=2)
+    chunks = read_jsonl(PROCESSED_DIR / f"chunks_{strategy}.jsonl")
+    embedder = Embedder(model_name=model)
+    vecs = embedder.encode([c["text"] for c in chunks])
+    faiss_store = FaissStore(dim=vecs.shape[1], index_type=index_type)
+    faiss_store.build(chunks, vecs)
+    out = _index_dir(store, strategy)
+    faiss_store.save(out)
+    (out / "embed_model.txt").write_text(model, encoding="utf-8")  # search must use the same one
+    typer.echo(f"indexed {len(chunks)} chunks into {out}")
+
+
+@app.command("search")
+def search(
+    query: Annotated[str, typer.Argument(help="The question to search for.")],
+    k: Annotated[int, typer.Option(help="Number of results.")] = 5,
+    strategy: Annotated[str, typer.Option(help="Which chunk index to search.")] = "fixed",
+) -> None:
+    """Print the k best chunks for a query: rank, score, chunk id and the start of the text."""
+    from atlas.embed.st import Embedder
+    from atlas.retrieve.semantic import SemanticRetriever
+    from atlas.stores.faiss_store import FaissStore
+
+    directory = _index_dir("faiss", strategy)
+    model = (directory / "embed_model.txt").read_text(encoding="utf-8").strip()
+    retriever = SemanticRetriever(Embedder(model_name=model), FaissStore.load(directory))
+    for rank, hit in enumerate(retriever.retrieve(query, k), start=1):
+        typer.echo(f"{rank}. {hit.score:.3f}  {hit.chunk_id}  {hit.text[:80]!r}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
