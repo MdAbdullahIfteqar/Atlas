@@ -621,6 +621,23 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/rag/test_chain.py` uses a stub retriever and FakeLLM.
 - **Expected:** `3 passed`
 
+### RAG prompt v003
+
+- **What it does:** [prompts/v003_rag.yaml](prompts/v003_rag.yaml) is the default prompt of
+  `build_rag_chain`. Its rules:
+  - Use ONLY the provided context; if it doesn't answer the question, say "not enough
+    information" and answer maybe.
+  - Cite the supporting chunk id in square brackets after each claim, e.g. `[pmid-123::0]`.
+  - End with exactly `Answer: yes`, `Answer: no` or `Answer: maybe`.
+- **Snapshot test:** the rendered text for a fixed context and question is stored in
+  `tests/fixtures/snapshots/v003_rag.txt` and compared byte for byte. Every result is logged
+  with its prompt's hash, so editing a released prompt would make old and new runs look
+  comparable when they aren't. If the snapshot test fails, revert the edit and add `v004_...`
+  instead.
+- **Test:** `uv run pytest tests/test_prompt_v003.py`
+- **Expected:** `3 passed`
+
+
 
 
 ## Stage 4 — Hybrid search and vector DB bake-off

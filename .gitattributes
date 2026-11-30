@@ -1,2 +1,4 @@
 # Shell scripts must keep LF line endings: bash fails on the "\r" that CRLF (Windows) adds.
 *.sh text eol=lf
+# Snapshots are compared byte for byte: keep LF endings on every OS.
+tests/fixtures/snapshots/* text eol=lf

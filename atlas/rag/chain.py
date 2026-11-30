@@ -1,6 +1,6 @@
 """RAG with LangChain (LCEL): retrieve -> format context -> prompt -> LLM -> parse.
 
-    chain = build_rag_chain(retriever, llm)          # prompt v003_rag, top 5 chunks
+    chain = build_rag_chain(retriever, llm)          # prompt v003_rag (the default), top 5 chunks
     answer = chain.invoke("Does metformin reduce cancer risk?")
     answer.decision, answer.cited_ids                # "yes", ["pmid-123::0"]
 
