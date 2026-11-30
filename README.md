@@ -840,6 +840,48 @@ skipped by default. Select them with `-m`:
   indexes you no longer need (the console's Indexes page, or `Pinecone().delete_index(name)`).
   An interrupted test run can leave a `test-â€¦` namespace behind in `atlas-test`.
 
+### Vector store bake-off
+
+- **What it does:** loads the same chunk embeddings into every store, times indexing and
+  queries, and checks accuracy against exact FAISS flat search. A store whose service isn't
+  running, or whose key is missing, gets a `skipped: <reason>` row instead of stopping the run.
+- **Run** (start the services first: `make up`, plus the `milvus` profile):
+
+  ```bash
+  uv run atlas bench stores --stores faiss,chroma,pgvector,weaviate,milvus,pinecone --n-queries 200
+  ```
+
+  The queries are the embeddings of the first 200 frozen test questions. Output goes to
+  `results/bench_stores.csv` and an MLflow run `store-bake-off` (tag `stage=4`).
+  `atlas bench --config â€¦` still runs the Stage 1 LLM throughput benchmark.
+- **Columns:**
+
+  | column | meaning |
+  |---|---|
+  | `store` | store type |
+  | `n_vectors` | chunks loaded |
+  | `index_time_s` | time to `add()` every vector (until all are searchable) |
+  | `query_p50_ms` / `query_p95_ms` | median and 95th-percentile query latency |
+  | `recall_at_10` | share of the exact top 10 (FAISS flat) the store returns |
+  | `filter_ok` | a `where={"bucket": 3}` search returns only matching chunks |
+  | `status` | `ok`, `skipped: â€¦` (unavailable) or `error: â€¦` |
+
+- **Results** (fill in from the CSV; hybrid native and ops effort are your judgement):
+
+  | store | index time | p50 | p95 | recall@10 | filters | hybrid native | ops effort |
+  |---|---|---|---|---|---|---|---|
+  | faiss | | | | | | no | none (in-process) |
+  | chroma | | | | | | no | low |
+  | pgvector | | | | | | no | low (it's Postgres) |
+  | weaviate | | | | | | yes | medium |
+  | milvus | | | | | | yes (2.5+) | high (cluster) |
+  | pinecone | | | | | | yes | none (managed) |
+
+- **Test:** `uv run pytest tests/bench/test_stores_bench.py` runs faiss and chroma on 500 random
+  vectors, plus pinecone without a key.
+- **Expected:** `3 passed`
+
+
 
 
 

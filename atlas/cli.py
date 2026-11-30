@@ -82,12 +82,19 @@ def _load_or_exit(config: Path, overrides: list[str] | None) -> AtlasConfig:
         raise typer.Exit(code=1) from exc
 
 
-@app.command()
+# `atlas bench ...`: benchmarks. `atlas bench --config X` (no subcommand) runs the LLM
+# throughput benchmark from Stage 1; `atlas bench stores` runs the vector store bake-off.
+bench_app = typer.Typer(help="Benchmarks.", invoke_without_command=True)
+app.add_typer(bench_app, name="bench")
+
+
+@bench_app.callback()
 def bench(
+    ctx: typer.Context,
     config: Annotated[
-        Path,
+        Path | None,
         typer.Option("--config", "-c", exists=True, dir_okay=False, help="Experiment YAML."),
-    ],
+    ] = None,
     concurrency: Annotated[
         str, typer.Option(help="Comma-separated parallel request counts, e.g. 1,8,32.")
     ] = "1,8,32",
@@ -97,7 +104,12 @@ def bench(
     ),
     overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
 ) -> None:
-    """Measure tokens/s, latency and time to first token at each concurrency level."""
+    """LLM throughput: tokens/s, latency and time to first token at each concurrency level."""
+    if ctx.invoked_subcommand is not None:  # e.g. `atlas bench stores`: let it run instead
+        return
+    if config is None:
+        typer.echo(ctx.get_help())
+        raise typer.Exit(code=2)
     # Imported here, not at the top: `atlas --help` and `atlas run` don't need the benchmark.
     from atlas.bench.throughput import run_benchmark
 
@@ -118,6 +130,43 @@ def bench(
             f"p95 {r.latency_p95_s:.3f}s  ttft p50 {ttft}"
         )
     typer.echo(f"csv: {out_dir / f'bench_{cfg.llm.backend}.csv'}")
+
+
+@bench_app.command("stores")
+def bench_stores(
+    stores: Annotated[str, typer.Option(help="Comma-separated store types.")] = (
+        "faiss,chroma,pgvector,weaviate,milvus,pinecone"
+    ),
+    n_queries: Annotated[int, typer.Option(help="Test questions used as queries.")] = 200,
+    strategy: Annotated[str, typer.Option(help="Which chunks_<strategy>.jsonl to load.")] = (
+        "fixed"
+    ),
+    out: Annotated[Path, typer.Option(help="CSV output path.")] = Path("results/bench_stores.csv"),
+) -> None:
+    """Vector store bake-off: index time, query p50/p95, recall@10 vs exact, filter check."""
+    from atlas.bench.stores import log_store_bench, run_store_bench
+    from atlas.data.pubmedqa import load_eval
+    from atlas.embed.st import Embedder
+    from atlas.jsonl import read_jsonl
+    from atlas.retrieve.indexes import ensure_chunks
+
+    chunks = read_jsonl(ensure_chunks(strategy))
+    embedder = Embedder()  # cached: re-running the bake-off doesn't re-embed anything
+    vecs = embedder.encode([c["text"] for c in chunks])
+    queries = embedder.encode([q["question"] for q in load_eval()[:n_queries]])
+    names = [s.strip() for s in stores.split(",") if s.strip()]
+    rows = run_store_bench(names, chunks, vecs, queries, out_path=out)
+    log_store_bench(rows, out)
+    for r in rows:
+        if r["status"] == "ok":
+            typer.echo(
+                f"{r['store']:<9} index {r['index_time_s']:7.2f}s  p50 {r['query_p50_ms']:6.1f}ms"
+                f"  p95 {r['query_p95_ms']:6.1f}ms  recall@10 {r['recall_at_10']:.3f}"
+                f"  filter {'ok' if r['filter_ok'] else 'FAIL'}"
+            )
+        else:
+            typer.echo(f"{r['store']:<9} {r['status']}")
+    typer.echo(f"csv: {out}")
 
 
 # `atlas data ...`: a group of dataset commands. add_typer mounts a sub-app under a name.
