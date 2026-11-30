@@ -53,3 +53,32 @@ def test_run_closed_book_on_fixture(tmp_path: Path, mlflow_store: str) -> None:
     assert metrics["accuracy"] == pytest.approx(share_yes)
     assert (reports / "v0.md").exists()
     assert len(read_jsonl(reports / "v0_predictions.jsonl")) == 5
+
+
+def test_failed_call_counts_as_wrong(
+    tmp_path: Path, mlflow_store: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A question whose LLM call raises is recorded as unparsed (wrong), and the run finishes."""
+    from atlas.llm.fake import FakeLLM
+
+    eval_dir = tmp_path / "eval"
+    freeze_eval(read_jsonl(MINI), eval_dir=eval_dir)
+    calls = {"n": 0}
+    real_generate = FakeLLM.generate
+
+    def flaky(self: FakeLLM, messages: list, **params: object) -> object:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise TimeoutError("simulated timeout")
+        return real_generate(self, messages, **params)
+
+    monkeypatch.setattr(FakeLLM, "generate", flaky)
+    cfg = AtlasConfig(
+        experiment_name="v0-test",
+        llm=LLMConfig(backend="fake", model="fake", extra={"responses": ["Answer: yes"]}),
+        prompt_id="v002_closed_book",
+    )
+    metrics = run_closed_book(cfg, eval_dir=eval_dir, report_dir=tmp_path / "reports")
+    assert metrics["unparsed_rate"] == pytest.approx(1 / 5)
+    preds = read_jsonl(tmp_path / "reports" / "v0_predictions.jsonl")
+    assert preds[0]["text"].startswith("ERROR:")

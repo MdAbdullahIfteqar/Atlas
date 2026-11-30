@@ -113,11 +113,14 @@ def run_closed_book(
     def ask(row: dict[str, Any]) -> dict[str, Any]:
         """Ask one question and keep everything needed for the predictions file."""
         messages = [ChatMessage(**m) for m in prompt.render(question=row["question"])]
-        result = llm.generate(messages)
+        base = {"id": row["id"], "question": row["question"], "gold": row["final_decision"]}
+        try:
+            result = llm.generate(messages)
+        except Exception as exc:  # e.g. a timeout: one failed call mustn't sink a 3-hour run
+            # Recorded as unparsed (so it counts as wrong, never skipped) with the error text.
+            return {**base, "pred": None, "text": f"ERROR: {exc!r}", "latency_s": None}
         return {
-            "id": row["id"],
-            "question": row["question"],
-            "gold": row["final_decision"],
+            **base,
             "pred": extract_decision(result.text),
             "text": result.text,  # the full reply, to inspect parsing failures
             "latency_s": result.latency_s,
@@ -130,7 +133,10 @@ def run_closed_book(
 
         metrics = score([p["pred"] for p in predictions], [p["gold"] for p in predictions])
         mlflow.set_tag("variant", "V0")  # filter runs by variant in the MLflow UI
-        log_metrics({**metrics, "n_questions": float(len(predictions))})
+        n_errors = sum(p["text"].startswith("ERROR:") for p in predictions)
+        log_metrics(
+            {**metrics, "n_questions": float(len(predictions)), "n_errors": float(n_errors)}
+        )
 
         # Predictions: one JSON line per question ("\n" endings on every OS).
         preds_path = report_dir / "v0_predictions.jsonl"
