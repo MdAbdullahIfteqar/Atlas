@@ -1449,6 +1449,32 @@ skipped by default. Select them with `-m`:
 - **Expected:** unit `3 passed, 1 deselected`; live `1 passed` (`/v1/models` lists the base and
   both adapters, and each answers).
 
+### Merge and export
+
+- **What it does:** folds the winning adapter into the base weights (`merge_and_unload`) and
+  saves a standalone model. It then converts that model with llama.cpp to an f16 GGUF and
+  quantizes it to Q4_K_M and Q8_0 for llama.cpp and Ollama.
+- **Why merge into bf16, not 4-bit:** the LoRA update is small. Added to already-quantized
+  weights, it would be rounded away, so the base is loaded in bf16 for merging and quantized
+  only at the end, when making the GGUF.
+- **Run** (needs `uv sync --extra hf`, and a built llama.cpp checkout via `--llamacpp-dir` or
+  `LLAMACPP_DIR`):
+
+  ```bash
+  uv run atlas finetune export --adapter models:/atlas-lora@champion \
+      --out outputs/merged/atlas-lora --gguf q4_k_m,q8_0 --llamacpp-dir ~/llama.cpp
+  ```
+
+- **Output** (in `outputs/merged/atlas-lora/`): the merged model (`*.safetensors` and the
+  tokenizer), `atlas-lora-f16.gguf`, `atlas-lora-q4_k_m.gguf`, `atlas-lora-q8_0.gguf`, and
+  `export_meta.json` (adapter, base model, each GGUF's size and sha256).
+- **Test:**
+  - Unit: `uv run pytest tests/finetune/test_export.py`
+  - Exact-merge check: `uv run pytest tests/finetune/test_export.py -m slow`
+- **Expected:** unit `2 passed, 1 deselected`. Slow `1 passed`: the merged logits equal base +
+  adapter within 1e-4.
+
+
 
 
 ## Stage 9 — Tools and guardrails

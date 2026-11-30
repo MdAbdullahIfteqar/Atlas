@@ -713,6 +713,33 @@ def finetune_resolve(
     typer.echo(resolve_adapter(ref))
 
 
+@finetune_app.command("export")
+def finetune_export(
+    adapter: Annotated[str, typer.Option(help="models:/name@alias or an adapter folder.")] = (
+        "models:/atlas-lora@champion"
+    ),
+    out: Annotated[Path, typer.Option(help="Output folder for the merged model.")] = Path(
+        "outputs/merged/atlas-lora"
+    ),
+    gguf: Annotated[str, typer.Option(help="GGUF types, comma-separated ('' = none).")] = (
+        "q4_k_m,q8_0"
+    ),
+    llamacpp_dir: Annotated[str | None, typer.Option(help="llama.cpp checkout.")] = None,
+) -> None:
+    """Merge the adapter into a bf16 base and export GGUF files for llama.cpp / Ollama."""
+    import json
+
+    from atlas.finetune.export import export
+
+    types = [t.strip() for t in gguf.split(",") if t.strip()]
+    try:
+        meta = export(adapter, out, types, llamacpp_dir)
+    except FileNotFoundError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(meta, indent=2))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
