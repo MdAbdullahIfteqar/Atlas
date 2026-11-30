@@ -507,7 +507,7 @@ def eval_variant(
     out = run_variant(cfg, build_suites(cfg, names), limit=limit, seeds=seed_list,
                       variant=cfg.variant or variant.upper(), workers=workers)  # fmt: skip
     for name, (mean, std) in out["metrics"].items():
-        typer.echo(f"{name}: {mean:.4f} Â± {std:.4f}")
+        typer.echo(f"{name}: {mean:.4f} ± {std:.4f}")
     typer.echo(f"run_id: {out['run_id']}")
     if check_against:
         problems = check(out["metrics"], check_against, tolerance)

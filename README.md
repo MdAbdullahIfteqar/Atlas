@@ -428,7 +428,7 @@ skipped by default. Select them with `-m`:
 - **Run:** `uv run atlas ingest build-corpus --max-artificial 20000`
 - **Output:**
   - `data/processed/corpus.jsonl`: one `{doc_id, text, source_qid, split}` per line.
-  - `data/processed/qid_to_doc.json`: test question id â†’ its abstract's doc id, the answer key
+  - `data/processed/qid_to_doc.json`: test question id → its abstract's doc id, the answer key
     for retrieval evaluation.
   - Both are gitignored and rebuilt by the command.
 - **Size knob:** `--max-artificial` sets how many distractors are added. More makes retrieval
@@ -462,7 +462,7 @@ skipped by default. Select them with `-m`:
   `cl100k_base` as the fixed chunker.
 - **Compared with fixed:** chunks tend to be whole paragraphs or whole sentences, and none are
   cut mid-sentence unless a single sentence is longer than `chunk_size`. Chunk sizes vary more.
-- **Run:** `uv run atlas ingest chunk --strategy recursive --chunk-size 256 --overlap 32` â†’
+- **Run:** `uv run atlas ingest chunk --strategy recursive --chunk-size 256 --overlap 32` →
   `data/processed/chunks_recursive.jsonl`
 - **Test:** `uv run pytest tests/ingest/test_chunking_recursive.py`
 - **Expected:** `3 passed`
@@ -478,7 +478,7 @@ skipped by default. Select them with `-m`:
   than fixed or recursive chunking (minutes on CPU for the default corpus).
 - **Install:** `uv sync --extra hf`. The embedding libraries are in the optional `hf` extra so the
   default install and CI stay small.
-- **Run:** `uv run atlas ingest chunk --strategy semantic` â†’ `data/processed/chunks_semantic.jsonl`
+- **Run:** `uv run atlas ingest chunk --strategy semantic` → `data/processed/chunks_semantic.jsonl`
 - **Test:** `uv run pytest tests/ingest/test_chunking_semantic.py -m slow` downloads the small
   model.
 - **Expected:** `2 passed`
@@ -589,11 +589,11 @@ skipped by default. Select them with `-m`:
      `tests/stores/test_contract.py`.
   3. Mark it `integration` if it needs Docker, or `network` if it needs an API key.
 - **Test:** `uv run pytest tests/stores/test_contract.py`
-- **Expected:** `8 passed` (4 tests Ã— 2 stores)
+- **Expected:** `8 passed` (4 tests × 2 stores)
 
 ### RAG chain
 
-- **What it does:** `retrieve â†’ format â†’ prompt â†’ LLM â†’ parse`, built as a LangChain (LCEL)
+- **What it does:** `retrieve → format → prompt → LLM → parse`, built as a LangChain (LCEL)
   pipeline in `atlas.rag.chain.build_rag_chain`.
   - The top k chunks become `[chunk_id] text` blocks in rank order.
   - The versioned prompt is filled with that context and the question.
@@ -677,7 +677,7 @@ skipped by default. Select them with `-m`:
 
   | variant | accuracy | macro-F1 | faithfulness | answer relevancy | context precision | context recall |
   |---|---|---|---|---|---|---|
-  | V0 | | | â€“ | â€“ | â€“ | â€“ |
+  | V0 | | | – | – | – | – |
   | V1 | | | | | | |
 
 - **Test:** `uv run pytest tests/eval/test_rag_eval.py` (RAGAS is stubbed)
@@ -742,7 +742,7 @@ skipped by default. Select them with `-m`:
 - **Model:** `cross-encoder/ms-marco-MiniLM-L-6-v2` (about 90 MB, trained on MS MARCO passage
   ranking). Any sentence-transformers `CrossEncoder` id works. It needs `uv sync --extra hf`.
 - **Latency cost:** one cross-encoder forward pass per candidate, so 50 candidates add roughly
-  0.1â€“0.5 s per query on CPU and far less on GPU. Lower `candidates` to trade recall for speed.
+  0.1–0.5 s per query on CPU and far less on GPU. Lower `candidates` to trade recall for speed.
 - **Test:**
   - `uv run pytest tests/retrieve/test_rerank.py` stubs the model.
   - `uv run pytest tests/retrieve/test_rerank.py -m slow` uses the real cross-encoder.
@@ -753,7 +753,7 @@ skipped by default. Select them with `-m`:
 - **What it does:** `PgVectorStore` keeps chunks in a PostgreSQL table
   `(chunk_id, doc_id, text, metadata jsonb, embedding vector(dim))` with an HNSW index on cosine
   distance.
-  - Search orders by `embedding <=> query`, and score = 1 âˆ’ distance.
+  - Search orders by `embedding <=> query`, and score = 1 − distance.
   - `where={"year": 2014}` becomes `metadata->>'year' = '2014'`, so filtering happens inside
     the database.
 - **Service:** `make up` now also starts `pgvector` (image `pgvector/pgvector:pg16`) on port
@@ -833,12 +833,12 @@ skipped by default. Select them with `-m`:
     pricing page.
 - **Config:** `retrieval.store: {type: pinecone, index_name: atlas, namespace: pubmed, dim: 384}`
 - **Test:** `uv run pytest tests/stores -m network -k pinecone`. Each test uses its own
-  `test-â€¦` namespace and deletes it afterwards. Writes are eventually consistent, so the fixture
+  `test-…` namespace and deletes it afterwards. Writes are eventually consistent, so the fixture
   polls `count()` (for up to 30 s) before searching.
 - **Expected:** with a key `4 passed`; without one `4 skipped`.
 - **Cost caution:** usage is billed per read, write and stored vector. Delete namespaces and
   indexes you no longer need (the console's Indexes page, or `Pinecone().delete_index(name)`).
-  An interrupted test run can leave a `test-â€¦` namespace behind in `atlas-test`.
+  An interrupted test run can leave a `test-…` namespace behind in `atlas-test`.
 
 ### Vector store bake-off
 
@@ -853,7 +853,7 @@ skipped by default. Select them with `-m`:
 
   The queries are the embeddings of the first 200 frozen test questions. Output goes to
   `results/bench_stores.csv` and an MLflow run `store-bake-off` (tag `stage=4`).
-  `atlas bench --config â€¦` still runs the Stage 1 LLM throughput benchmark.
+  `atlas bench --config …` still runs the Stage 1 LLM throughput benchmark.
 - **Columns:**
 
   | column | meaning |
@@ -864,7 +864,7 @@ skipped by default. Select them with `-m`:
   | `query_p50_ms` / `query_p95_ms` | median and 95th-percentile query latency |
   | `recall_at_10` | share of the exact top 10 (FAISS flat) the store returns |
   | `filter_ok` | a `where={"bucket": 3}` search returns only matching chunks |
-  | `status` | `ok`, `skipped: â€¦` (unavailable) or `error: â€¦` |
+  | `status` | `ok`, `skipped: …` (unavailable) or `error: …` |
 
 - **Results** (fill in from the CSV; hybrid native and ops effort are your judgement):
 
@@ -928,7 +928,7 @@ skipped by default. Select them with `-m`:
 - **The decision:** [configs/default.yaml](configs/default.yaml) is hybrid + rerank on Milvus.
   For now that's the plan's tie rule ("hybrid_rerank + milvus if results are close"); update it
   from the report once the comparison has run. Why: ___ (fill in from `stage4.md`). Expect
-  hybrid + rerank â‰¥ dense on recall@5; if not, note it in the report.
+  hybrid + rerank ≥ dense on recall@5; if not, note it in the report.
 - **Override the default:** pass another config, or use `--set`, e.g.
   `atlas ask "..." --config configs/default.yaml --set retrieval.store.type=faiss` to run without
   Docker, or `--set retrieval.rerank.enabled=false` to skip reranking.
@@ -960,7 +960,7 @@ skipped by default. Select them with `-m`:
   turns that list into metrics.
 - **EvalRow fields:**
   - `qid`, `question`
-  - `answer`: the full reply, or `ERROR: â€¦` if the call failed
+  - `answer`: the full reply, or `ERROR: …` if the call failed
   - `decision`: yes/no/maybe, or None when unparseable
   - `gold_decision`, `gold_answer`: PubMedQA's labels
   - `contexts`: the retrieved texts, `[]` for closed-book
@@ -971,7 +971,7 @@ skipped by default. Select them with `-m`:
     and context recall. When every row has empty contexts (closed-book), it drops the three
     context metrics and keeps answer relevancy.
 - **Metric naming:** `<suite>/<metric>`, e.g. `accuracy/accuracy` or `ragas/faithfulness`, so
-  metrics from different tools never collide. The Stage 1â€“3 commands (`eval closed-book`,
+  metrics from different tools never collide. The Stage 1–3 commands (`eval closed-book`,
   `eval rag`) still log plain names, so their outputs are unchanged. Their prediction files now
   hold one `EvalRow` per line.
 - **Test:** `uv run pytest tests/eval/test_suites_base.py tests/eval/test_rag_eval.py`
@@ -983,10 +983,10 @@ skipped by default. Select them with `-m`:
   The judge is our own LLM backend (wrapped as a DeepEval model), so no OpenAI key is needed.
   It reports each metric's mean and its pass rate (`deepeval/<metric>_pass_rate`).
   - **hallucination:** the share of retrieved contexts the answer contradicts. Lower is better;
-    it passes at â‰¤ 0.3. It's skipped for closed-book rows.
-  - **answer_relevancy:** the share of the answer that addresses the question; passes at â‰¥ 0.7.
+    it passes at ≤ 0.3. It's skipped for closed-book rows.
+  - **answer_relevancy:** the share of the answer that addresses the question; passes at ≥ 0.7.
   - **reasoning_rubric:** G-Eval with the rubric "uses evidence from the context, does not
-    invent facts, the final answer follows from the reasoning"; passes at â‰¥ 0.6.
+    invent facts, the final answer follows from the reasoning"; passes at ≥ 0.6.
 - **Thresholds:** `THRESHOLDS` in `atlas/eval/suites/deepeval_suite.py`, or per run with
   `DeepEvalSuite(..., thresholds={"answer_relevancy": 0.8})`.
 - **Quality tests:** `uv run pytest tests/quality -m slow` runs the RAG pipeline
@@ -1039,7 +1039,7 @@ skipped by default. Select them with `-m`:
 - **Experiments:** `uv run atlas ls experiment --config configs/rag.yaml --variant V1` scores a
   config on the dataset with two evaluators: `exact_decision` (the parsed decision equals the
   gold one) and `unparsed`.
-- **Where to look:** in the LangSmith UI, go to Datasets & Experiments â†’ `atlas-pubmedqa-test`
+- **Where to look:** in the LangSmith UI, go to Datasets & Experiments → `atlas-pubmedqa-test`
   to compare experiments side by side. Click any row to open its full trace (retrieval, prompt,
   model output).
 - **Test:**
@@ -1061,12 +1061,12 @@ skipped by default. Select them with `-m`:
   - Comparison across variants: `eval/reports/comparison.md`
 - **Compare:** `uv run atlas eval compare --variants V0,V1` takes the latest MLflow run per
   variant tag and writes one row per variant and one column per metric. A metric a variant
-  didn't measure shows as `â€”`.
+  didn't measure shows as `—`.
 - **Table format:**
 
   | variant | accuracy/accuracy | ragas/faithfulness |
   |---|---|---|
-  | V0 | 0.5350 | â€” |
+  | V0 | 0.5350 | — |
   | V1 | 0.6400 | 0.8100 |
 
 - **Test:** `uv run pytest tests/eval/test_report.py`
