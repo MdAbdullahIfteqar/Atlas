@@ -711,6 +711,28 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/retrieve/test_bm25.py`
 - **Expected:** `4 passed`
 
+### Hybrid search
+
+- **What it does:** runs dense (FAISS) and BM25 retrieval, takes `k_each` candidates from each,
+  and fuses them with reciprocal rank fusion. A chunk found by both gets both contributions, so
+  agreement rises to the top. Only ranks are used, so BM25 scores and cosine similarities never
+  need the same scale.
+- **RRF formula:** `score = Î£_i w_i / (rrf_k + rank_i)`, with ranks starting at 1. Each chunk
+  appears once, and ties go to the chunk with the better single rank.
+- **Config keys** (read by the retrieval pipeline in Commit 35):
+
+  ```yaml
+  retrieval:
+    mode: hybrid
+    k_each: 50 # candidates from each retriever
+    rrf_k: 60 # bigger = flatter rank weighting
+    weights: [1.0, 1.0] # [dense, bm25]
+  ```
+
+- **Test:** `uv run pytest tests/retrieve/test_hybrid.py`
+- **Expected:** `4 passed`
+
+
 
 ## Stage 5 — Eval harness
 
