@@ -48,6 +48,7 @@ class TransformersClient(LLMClient):
         device: str = "auto",
         dtype: str = "auto",
         adapter_path: str | None = None,  # a folder or a models:/ registry reference
+        quant: dict[str, Any] | None = None,  # 4-bit base model, e.g. {type: nf4}
         temperature: float = 0.0,
         max_tokens: int = 512,
     ) -> None:
@@ -55,6 +56,7 @@ class TransformersClient(LLMClient):
         self.device = device  # "auto" (GPU if there is one), "cpu", "cuda", ...
         self.dtype = dtype  # "auto", or a torch dtype name like "bfloat16"
         self.adapter_path = adapter_path  # LoRA adapter folder (Stage 6), or None
+        self.quant = quant  # BitsAndBytes settings for 4-bit loading (Stage 7), or None
         self.temperature = temperature
         self.max_tokens = max_tokens
         # Loaded on first use (see _load), so creating a client is instant and needs no torch.
@@ -77,9 +79,12 @@ class TransformersClient(LLMClient):
 
         self._tokenizer = AutoTokenizer.from_pretrained(self.model_id)
         # device_map places the weights: "auto" lets accelerate spread them over GPU(s)/CPU.
-        model = AutoModelForCausalLM.from_pretrained(
-            self.model_id, device_map=self.device, dtype=dtype
-        )
+        kwargs: dict[str, Any] = {"device_map": self.device, "dtype": dtype}
+        if self.quant:  # 4-bit base model (V3 evaluates a QLoRA adapter the way it was trained)
+            from atlas.finetune.quant import make_bnb_config
+
+            kwargs["quantization_config"] = make_bnb_config(self.quant)
+        model = AutoModelForCausalLM.from_pretrained(self.model_id, **kwargs)
         if self.adapter_path:
             from peft import PeftModel  # lazy: only needed with an adapter (added in Stage 6)
 

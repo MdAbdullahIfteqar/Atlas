@@ -670,6 +670,14 @@ def bench_training_cmd(
     typer.echo(f"csv: {out}")
 
 
+@report_app.command("qlora")
+def report_qlora() -> None:
+    """Stage 7: training cost, V0/V2/V3 metrics, bootstraps, conclusion -> stage7_qlora.md."""
+    from atlas.eval.qlora_report import write_qlora_report
+
+    typer.echo(write_qlora_report())
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

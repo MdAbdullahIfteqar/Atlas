@@ -32,6 +32,7 @@ class LLMConfig(BaseModel):
     model: str  # required: the model name the backend knows, e.g. "qwen3:4b"
     base_url: str | None = None  # server URL; None lets the backend use its default
     adapter: str | None = None  # LoRA adapter: a folder or "models:/atlas-lora@champion"
+    quant: dict[str, Any] | None = None  # load the base model in 4-bit, e.g. {type: nf4}
     temperature: float = 0.0  # 0.0 = deterministic, best for repeatable experiments
     max_tokens: int = 512  # cap on the response length
     extra: dict[str, Any] = {}  # backend-specific options (pydantic copies it per instance)

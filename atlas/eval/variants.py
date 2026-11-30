@@ -126,4 +126,6 @@ def adapter_params(cfg: AtlasConfig, manifest_path: Path | None = None) -> dict[
         "lora_r": meta.get("lora", {}).get("r"),
         "lora_target_modules": ",".join(meta.get("lora", {}).get("target_modules", [])),
         "trainable_pct": meta.get("trainable_pct"),
+        # 4-bit inference changes quality and latency, so it's part of the variant's identity.
+        "inference_quant": json.dumps(cfg.llm.quant) if cfg.llm.quant else "none",
     }

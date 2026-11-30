@@ -79,6 +79,8 @@ def _build_transformers(cfg: LLMConfig) -> LLMClient:
     extra = dict(cfg.extra)
     if cfg.adapter:  # llm.adapter (a path or models:/ reference) wins over extra.adapter_path
         extra["adapter_path"] = cfg.adapter
+    if cfg.quant:  # llm.quant: load the base model in 4-bit (as QLoRA trained it)
+        extra["quant"] = cfg.quant
     return TransformersClient(
         model=cfg.model, temperature=cfg.temperature, max_tokens=cfg.max_tokens, **extra
     )

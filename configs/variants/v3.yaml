@@ -1,0 +1,28 @@
+# V3: the base model + the champion QLoRA adapter, closed-book. Identical to V2 except the
+# adapter and the quant block: inference loads the base model in 4-bit, exactly as QLoRA
+# trained it (this affects quality and latency, so it's logged as a param).
+# Run: make eval VARIANT=v3   (needs a CUDA GPU and models:/atlas-qlora@champion)
+variant: V3
+experiment_name: variants
+llm:
+  backend: transformers
+  model: "${FT_BASE_MODEL:-meta-llama/Llama-3.2-3B-Instruct}"
+  adapter: models:/atlas-qlora@champion
+  quant: {type: nf4, double_quant: true, compute_dtype: bf16}
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v002_closed_book
+rag:
+  enabled: false
+eval:
+  suites: [accuracy, deepeval, ragas]
+  deepeval_metrics: [answer_relevancy, reasoning_rubric]
+  ragas_metrics: [answer_relevancy]
+  seeds: [0, 1, 2]
+  limit: null
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

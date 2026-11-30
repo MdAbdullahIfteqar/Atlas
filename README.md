@@ -1356,6 +1356,44 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/bench/test_training_bench.py` (two fake run folders)
 - **Expected:** `4 passed`
 
+### V3 evaluation and report
+
+- **What it does:** scores the champion QLoRA adapter closed-book, then writes the LoRA vs QLoRA
+  comparison. [configs/variants/v3.yaml](configs/variants/v3.yaml) is V2 with two changes: the
+  adapter (`models:/atlas-qlora@champion`), and `llm.quant`, so inference also loads the base
+  model in 4-bit as QLoRA trained it. That choice is logged as the `inference_quant` param,
+  because it affects quality and latency.
+- **Commands** (CUDA GPU):
+
+  ```bash
+  uv run atlas finetune register --dir outputs/qlora/base --name atlas-qlora --alias champion
+  make eval VARIANT=v3
+  uv run atlas report qlora        # -> eval/reports/stage7_qlora.md
+  ```
+
+- **The report** (`eval/reports/stage7_qlora.md`):
+  - the training cost table;
+  - V0, V2 and V3 metrics from the latest MLflow run of each;
+  - paired bootstraps, V3 vs V2 and V3 vs V0;
+  - a conclusion filled in automatically, e.g. "QLoRA used 40% of LoRA's peak memory and scored
+    0.68 vs 0.70 accuracy, 2.0 points lower than LoRA (95% CI -0.050 to +0.010)."
+  - A variant that hasn't run shows as "not run yet".
+- **Results** (extends the table under V2 evaluation):
+
+  | variant | accuracy | macro-F1 | answer relevancy |
+  |---|---|---|---|
+  | V3 | | | |
+
+- **Test:** `uv run pytest tests/eval/test_v3_report.py`
+- **Expected:** `3 passed`
+
+### Stage 7 exit criteria
+
+- [ ] V3 logged in MLflow (`variant=V3`)
+- [ ] LoRA vs QLoRA cost table filled in
+- [ ] `eval/reports/stage7_qlora.md` committed
+
+
 
 
 
