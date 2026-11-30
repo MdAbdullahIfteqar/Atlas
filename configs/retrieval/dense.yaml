@@ -1,0 +1,24 @@
+# Retrieval recipe "dense". Dense only: embed the question, nearest chunks from FAISS.
+# Use: atlas ask "..." --config configs/retrieval/dense.yaml
+experiment_name: rag-dense
+llm:
+  backend: ollama
+  model: "${OLLAMA_MODEL:-llama3.2:3b}"
+  base_url: "${OLLAMA_URL:-http://localhost:11434}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v003_rag
+retrieval:
+  chunker: fixed         # chunks_fixed.jsonl and its indexes
+  store: {type: faiss}   # or chroma / pgvector / weaviate / milvus / pinecone (+ their settings)
+  embed: {model: sentence-transformers/all-MiniLM-L6-v2}
+  mode: dense
+  rerank: {enabled: false}
+  k: 5                   # chunks given to the LLM
+eval:
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

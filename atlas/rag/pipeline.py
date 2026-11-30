@@ -19,11 +19,10 @@ from atlas.rag.chain import RagAnswer, build_rag_chain
 
 
 def build_retriever_from_config(cfg: AtlasConfig) -> Any:
-    """The retriever cfg.retrieval describes (Stage 3: a saved FAISS index per chunker)."""
-    from atlas.retrieve.indexes import load_semantic_retriever
+    """The retriever cfg.retrieval describes (store, dense/bm25/hybrid, optional reranking)."""
+    from atlas.retrieve.pipeline import build_retriever
 
-    retrieval = cfg.retrieval or {}
-    return load_semantic_retriever(retrieval.get("chunker", "fixed"))
+    return build_retriever(cfg)
 
 
 FRAMEWORKS = ("langchain", "llamaindex")

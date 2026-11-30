@@ -1,0 +1,31 @@
+# Retrieval recipe "hybrid_rerank". Hybrid + cross-encoder reranking of the top 50 down to 5.
+# Use: atlas ask "..." --config configs/retrieval/hybrid_rerank.yaml
+experiment_name: rag-hybrid_rerank
+llm:
+  backend: ollama
+  model: "${OLLAMA_MODEL:-llama3.2:3b}"
+  base_url: "${OLLAMA_URL:-http://localhost:11434}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v003_rag
+retrieval:
+  chunker: fixed         # chunks_fixed.jsonl and its indexes
+  store: {type: faiss}   # or chroma / pgvector / weaviate / milvus / pinecone (+ their settings)
+  embed: {model: sentence-transformers/all-MiniLM-L6-v2}
+  mode: hybrid
+  k_each: 50
+  rrf_k: 60
+  weights: [1.0, 1.0]
+  rerank:
+    enabled: true
+    model: cross-encoder/ms-marco-MiniLM-L-6-v2
+    candidates: 50       # first-stage hits the cross-encoder re-scores
+    top_n: 5             # hits kept after reranking
+  k: 5                   # chunks given to the LLM
+eval:
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

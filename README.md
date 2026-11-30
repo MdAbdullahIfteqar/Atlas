@@ -881,6 +881,38 @@ skipped by default. Select them with `-m`:
   vectors, plus pinecone without a key.
 - **Expected:** `3 passed`
 
+### Retrieval pipeline config
+
+- **What it does:** `atlas.retrieve.pipeline.build_retriever(cfg)` builds retrieval from one YAML
+  block: the store, dense/BM25/hybrid mode, and optional reranking. The RAG chain and the
+  LlamaIndex engine both use it, so they don't care how retrieval is built.
+- **Schema:**
+
+  ```yaml
+  retrieval:
+    chunker: fixed # chunks_<chunker>.jsonl (and its FAISS index / BM25 pickle)
+    store: {type: faiss} # faiss loads its saved index; other stores are filled once if empty
+    embed: {model: sentence-transformers/all-MiniLM-L6-v2}
+    mode: hybrid # dense | bm25 | hybrid
+    k_each: 50 # hybrid: candidates from each retriever
+    rrf_k: 60 # hybrid: RRF damping constant
+    weights: [1.0, 1.0] # hybrid: [dense, bm25]
+    rerank:
+      enabled: true
+      model: cross-encoder/ms-marco-MiniLM-L-6-v2
+      candidates: 50 # first-stage hits re-scored
+      top_n: 5 # hits kept
+    k: 5 # chunks given to the LLM
+  ```
+
+- **Ready configs:** [dense](configs/retrieval/dense.yaml),
+  [hybrid](configs/retrieval/hybrid.yaml), [hybrid_rerank](configs/retrieval/hybrid_rerank.yaml).
+  Use them with `atlas ask "..." --config configs/retrieval/hybrid_rerank.yaml`, or with
+  `atlas eval rag`.
+- **Test:** `uv run pytest tests/retrieve/test_pipeline.py` stubs every component.
+- **Expected:** `4 passed`
+
+
 
 
 

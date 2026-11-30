@@ -10,7 +10,8 @@ llm:
   max_tokens: 512
 prompt_id: v003_rag      # answer only from the context, cite chunk ids, end with "Answer: X"
 retrieval:
-  chunker: fixed         # which data/processed/index_faiss_<chunker> to search
+  chunker: fixed         # which chunks_<chunker>.jsonl and FAISS index to use
+  mode: dense            # dense | bm25 | hybrid (see configs/retrieval/ for full recipes)
   k: 5                   # chunks put into the prompt
 eval:
   # Judge LLM for the RAGAS metrics: any registered backend (an OpenAI-compatible vLLM server
