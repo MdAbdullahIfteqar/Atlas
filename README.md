@@ -467,6 +467,23 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/ingest/test_chunking_recursive.py`
 - **Expected:** `3 passed`
 
+### Chunking: semantic
+
+- **What it does:** embeds every sentence (with its neighbours) and cuts where the similarity
+  between consecutive sentences drops: by default at the 95th percentile of distances in each
+  document. Chunks then follow topic changes. Any chunk over `max_chunk_size` (512 tokens) is cut
+  further with the fixed-size chunker. It uses llama_index's `SemanticSplitterNodeParser` with
+  `sentence-transformers/all-MiniLM-L6-v2`.
+- **Cost:** it runs the embedding model over every sentence of the corpus, so it's much slower
+  than fixed or recursive chunking (minutes on CPU for the default corpus).
+- **Install:** `uv sync --extra hf`. The embedding libraries are in the optional `hf` extra so the
+  default install and CI stay small.
+- **Run:** `uv run atlas ingest chunk --strategy semantic` â†’ `data/processed/chunks_semantic.jsonl`
+- **Test:** `uv run pytest tests/ingest/test_chunking_semantic.py -m slow` downloads the small
+  model.
+- **Expected:** `2 passed`
+
+
 
 
 

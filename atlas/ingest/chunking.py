@@ -5,6 +5,7 @@
 Strategies (all registered in CHUNKERS, picked by name with get_chunker):
     fixed      - fixed-size token windows with overlap (the baseline)
     recursive  - split by paragraph, then line, then sentence, then word, following structure
+    semantic   - split where the meaning changes (embedding similarity between sentences drops)
 Sizes are in tokens, counted with llama_index's default tokenizer (tiktoken cl100k_base).
 """
 
@@ -105,10 +106,53 @@ class RecursiveChunker:
         return _make_chunks(doc, pieces)
 
 
-# Strategy name -> class. A later commit adds "semantic".
+class SemanticChunker:
+    """Splits where neighbouring sentences stop being similar (needs `uv sync --extra hf`)."""
+
+    def __init__(
+        self,
+        embed_model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
+        breakpoint_percentile: int = 95,
+        max_chunk_size: int = 512,
+    ) -> None:
+        # Lazy imports: these load torch and a sentence-transformers model.
+        from llama_index.core.node_parser import SemanticSplitterNodeParser
+        from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+
+        self.max_chunk_size = max_chunk_size
+        # The parser embeds every sentence (buffer_size=1: each with its neighbours), measures
+        # the distance between consecutive sentences, and cuts wherever the distance is in the
+        # top (100 - breakpoint_percentile)% of all distances in the document.
+        self._parser = SemanticSplitterNodeParser(
+            buffer_size=1,
+            breakpoint_percentile_threshold=breakpoint_percentile,
+            embed_model=HuggingFaceEmbedding(model_name=embed_model_name),
+        )
+        # Safety net: a semantic chunk can be long (one topic for pages); cut it to size.
+        self._fallback = FixedSizeChunker(chunk_size=max_chunk_size, overlap=0)
+
+    def split(self, doc: dict[str, Any]) -> list[Chunk]:
+        """Split one document at topic changes, then cap each piece at max_chunk_size tokens."""
+        from llama_index.core import Document
+
+        nodes = self._parser.get_nodes_from_documents([Document(text=doc["text"])])
+        pieces: list[str] = []
+        for node in nodes:
+            text = node.get_content().strip()
+            if not text:
+                continue
+            if count_tokens(text) <= self.max_chunk_size:
+                pieces.append(text)
+            else:  # too long: fixed-size windows inside this one topic
+                pieces.extend(c.text for c in self._fallback.split({"doc_id": "_", "text": text}))
+        return _make_chunks(doc, pieces)
+
+
+# Strategy name -> class.
 CHUNKERS: dict[str, Callable[..., Chunker]] = {
     "fixed": FixedSizeChunker,
     "recursive": RecursiveChunker,
+    "semantic": SemanticChunker,
 }
 
 

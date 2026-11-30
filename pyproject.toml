@@ -30,6 +30,7 @@ atlas = "atlas.cli:app"
 [project.optional-dependencies]
 hf = [
     "accelerate>=1.16.0",           # device_map="auto": places model layers on GPU/CPU
+    "llama-index-embeddings-huggingface>=0.9.0",  # local embeddings, sentence-transformers
     "torch>=2.15.0",                # tensors and the model's forward pass
     "transformers>=5.24.1",         # Hugging Face models and tokenizers (Transformers backend)
 ]
