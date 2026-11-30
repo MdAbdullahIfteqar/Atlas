@@ -1203,6 +1203,34 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/finetune/test_sweep.py` (wandb and training are stubbed)
 - **Expected:** `3 passed`
 
+### Adapter registry
+
+- **What it does:** keeps adapters as versioned models in the MLflow registry. Each version
+  points at the adapter files, logged with its `atlas_meta.json` values as params. Aliases like
+  `candidate` and `champion` are movable labels, so configs refer to "the champion" rather than
+  a path.
+- **Register, promote, load:**
+
+  ```bash
+  uv run atlas finetune best --sweep outputs/sweeps          # lowest eval_loss run folder
+  uv run atlas finetune register --dir outputs/sweeps/<run> --name atlas-lora --alias candidate
+  uv run atlas finetune register --dir outputs/sweeps/<run> --alias champion   # or promote() in Python
+  ```
+
+- **Config:** any Transformers-backend config can load an adapter by reference. `models:/...`
+  references are downloaded to `outputs/adapter_cache/`; a plain folder path also works.
+
+  ```yaml
+  llm:
+    backend: transformers
+    model: meta-llama/Llama-3.2-3B-Instruct
+    adapter: models:/atlas-lora@champion # or models:/atlas-lora/3, or a local folder
+  ```
+
+- **Test:** `uv run pytest tests/finetune/test_registry.py` (a temporary MLflow file store)
+- **Expected:** `4 passed`
+
+
 
 
 

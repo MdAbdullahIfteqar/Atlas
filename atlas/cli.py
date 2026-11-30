@@ -583,6 +583,32 @@ def finetune_sweep(
     typer.echo(f"sweep: {sw.run_sweep(spec, base, count, sweep_id=sweep_id)}")
 
 
+@finetune_app.command("register")
+def finetune_register(
+    dir: Annotated[Path, typer.Option(exists=True, file_okay=False, help="Adapter folder.")],
+    name: Annotated[str, typer.Option(help="Registered model name.")] = "atlas-lora",
+    alias: Annotated[str, typer.Option(help="Alias for the new version.")] = "candidate",
+) -> None:
+    """Register an adapter folder in the MLflow model registry (new version + alias)."""
+    from atlas.finetune.registry import register_adapter
+
+    version = register_adapter(dir, name=name, alias=alias)
+    typer.echo(f"registered {name} version {version} as @{alias}: models:/{name}@{alias}")
+
+
+@finetune_app.command("best")
+def finetune_best(
+    sweep: Annotated[
+        Path, typer.Option(exists=True, file_okay=False, help="Sweep runs folder.")
+    ] = (Path("outputs/sweeps")),
+    metric: Annotated[str, typer.Option(help="atlas_meta.json key to minimize.")] = "eval_loss",
+) -> None:
+    """Print the sweep run folder with the lowest metric (register it next)."""
+    from atlas.finetune.registry import pick_best
+
+    typer.echo(str(pick_best(sweep, metric)))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

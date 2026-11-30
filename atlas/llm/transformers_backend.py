@@ -47,7 +47,7 @@ class TransformersClient(LLMClient):
         model: str,
         device: str = "auto",
         dtype: str = "auto",
-        adapter_path: str | None = None,
+        adapter_path: str | None = None,  # a folder or a models:/ registry reference
         temperature: float = 0.0,
         max_tokens: int = 512,
     ) -> None:
@@ -83,7 +83,10 @@ class TransformersClient(LLMClient):
         if self.adapter_path:
             from peft import PeftModel  # lazy: only needed with an adapter (added in Stage 6)
 
-            model = PeftModel.from_pretrained(model, self.adapter_path)
+            from atlas.finetune.registry import resolve_adapter
+
+            # A models:/ reference is downloaded from the MLflow registry first.
+            model = PeftModel.from_pretrained(model, resolve_adapter(self.adapter_path))
         model.eval()  # inference mode: turns off dropout
         self._model = model
 

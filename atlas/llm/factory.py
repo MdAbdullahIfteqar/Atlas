@@ -73,11 +73,14 @@ def _build_llamacpp(cfg: LLMConfig) -> LLMClient:
 
 @register("transformers")
 def _build_transformers(cfg: LLMConfig) -> LLMClient:
-    """TransformersClient; llm.extra can set device, dtype and adapter_path."""
+    """TransformersClient; llm.adapter adds a LoRA adapter, llm.extra can set device and dtype."""
     from atlas.llm.transformers_backend import TransformersClient
 
+    extra = dict(cfg.extra)
+    if cfg.adapter:  # llm.adapter (a path or models:/ reference) wins over extra.adapter_path
+        extra["adapter_path"] = cfg.adapter
     return TransformersClient(
-        model=cfg.model, temperature=cfg.temperature, max_tokens=cfg.max_tokens, **cfg.extra
+        model=cfg.model, temperature=cfg.temperature, max_tokens=cfg.max_tokens, **extra
     )
 
 
