@@ -44,6 +44,7 @@ class AtlasConfig(BaseModel):
     prompt_id: str  # required: prompt version in prompts/, e.g. "v001_baseline"
     seed: int = 42  # random seed, for reproducible runs
     retrieval: dict[str, Any] | None = None  # RAG settings; None = no retrieval (until Stage 3)
+    rag: dict[str, Any] = {}  # RAG pipeline options, e.g. {"framework": "llamaindex"}
     extra: dict[str, Any] = {}  # anything else an experiment needs
 
 

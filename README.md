@@ -637,6 +637,25 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/test_prompt_v003.py`
 - **Expected:** `3 passed`
 
+### LlamaIndex engine
+
+- **What it does:** builds the same RAG pipeline with LlamaIndex, so the two frameworks can be
+  compared on identical inputs. Our LLMClient is wrapped as a LlamaIndex `CustomLLM`, our
+  retriever as a LlamaIndex `BaseRetriever`, and a `RetrieverQueryEngine` uses a `PromptTemplate`
+  rendered from the prompt registry. The answer is parsed with the same `parse_answer`, so both
+  frameworks return the same `RagAnswer`.
+- **Switch:** set `rag.framework` in the config. `atlas ask` follows it.
+
+  ```yaml
+  rag:
+    framework: llamaindex # or langchain (the default)
+  ```
+
+- **LangChain vs LlamaIndex** (fill in after trying both): ___
+- **Test:** `uv run pytest tests/rag/test_llamaindex_engine.py`
+- **Expected:** `3 passed`: one equivalence test, plus the framework switch for each framework.
+
+
 
 
 
