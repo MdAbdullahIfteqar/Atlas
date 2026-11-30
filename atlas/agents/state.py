@@ -52,6 +52,7 @@ class AgentDeps:
     registry: Any = None  # ToolRegistry (built-in + MCP tools)
     gate: Any = None  # ApprovalGate for side-effect tools
     settings: dict[str, Any] = field(default_factory=dict)  # grade_threshold, k, ...
+    judge: Any = None  # groundedness judge(answer, contexts) -> 0..1; None = check off
 
     def get(self, key: str, default: Any) -> Any:
         """A setting with a default."""

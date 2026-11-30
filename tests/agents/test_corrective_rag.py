@@ -24,9 +24,12 @@ class KeyedRetriever:
 
 
 def _run(retriever: KeyedRetriever, rewrites: list[str]) -> dict[str, Any]:
-    llm = FakeLLM(responses=[ROUTE, *rewrites])
+    """Run the graph; out["path"] is cut after the first generate (the RAG loop only)."""
+    llm = FakeLLM(responses=[ROUTE, *rewrites, "{}"])  # "{}": generation (not tested here)
     deps = AgentDeps(llm=llm, retriever=retriever, settings={"grade_threshold": 0.0})
-    return run_agent(build_agent_graph(deps), "Does metformin reduce cancer risk?")
+    out = run_agent(build_agent_graph(deps), "Does metformin reduce cancer risk?")
+    out["path"] = out["path"][: out["path"].index("generate") + 1]
+    return out
 
 
 def test_enough_relevant_goes_straight_to_generate() -> None:

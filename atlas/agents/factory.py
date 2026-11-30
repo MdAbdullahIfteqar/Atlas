@@ -29,4 +29,12 @@ def build_deps(cfg: AtlasConfig, gate: Any = None, mcp_manager: Any = None) -> A
 
         register_mcp_tools(registry, mcp_manager)
     settings = {"k": (cfg.retrieval or {}).get("k", 5), **cfg.agent}
-    return AgentDeps(get_llm(cfg.llm), retriever, None, registry, gate or AutoDeny(), settings)
+    llm = get_llm(cfg.llm)
+    judge = None
+    if settings.get("groundedness", True):  # on by default for the agent (Commit 73)
+        from atlas.agents.nodes.answer import llm_groundedness_judge
+        from atlas.config import LLMConfig
+
+        judge_cfg = (cfg.eval or {}).get("judge")
+        judge = llm_groundedness_judge(get_llm(LLMConfig(**judge_cfg)) if judge_cfg else llm)
+    return AgentDeps(llm, retriever, None, registry, gate or AutoDeny(), settings, judge)

@@ -5,6 +5,8 @@ from typing import Any
 from atlas.agents.graph import build_agent_graph
 from atlas.agents.state import AgentDeps
 from atlas.llm.fake import FakeLLM
+from atlas.safety.approval import AutoDeny
+from atlas.tools.registry import ToolRegistry
 
 
 class EmptyRetriever:
@@ -14,7 +16,8 @@ class EmptyRetriever:
 
 def _deps(responses: list[Any]) -> AgentDeps:
     """Scripted router; retrieval finds nothing and never rewrites (tests stop at routing)."""
-    return AgentDeps(FakeLLM(responses=responses), EmptyRetriever(), settings={"max_rewrites": 0})
+    return AgentDeps(FakeLLM(responses=responses), EmptyRetriever(), None, ToolRegistry(),
+                     AutoDeny(), settings={"max_rewrites": 0})  # fmt: skip
 
 
 def _path(responses: list[Any], question: str = "Does metformin reduce cancer risk?") -> list:

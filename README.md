@@ -2034,6 +2034,31 @@ weak queries, generates and verifies a cited answer, and acts through tools with
 - **Test:** `uv run pytest tests/agents/test_corrective_rag.py`
 - **Expected:** `4 passed`
 
+### Generate, verify, act
+
+- **generate** ([atlas/agents/nodes/answer.py](atlas/agents/nodes/answer.py)): builds the
+  `v004_rag_json` prompt from the graded chunks and gets a validated AtlasAnswer.
+- **verify:** runs the Stage 9 output guard (schema, citations, dosing) plus a groundedness check.
+  - The groundedness judge scores 0–1 how well the chunks support the answer; below
+    `min_groundedness` (0.5) fails.
+  - The judge is on by default, using `eval.judge` from the config (or the main model). Turn it
+    off with `agent.groundedness: false`.
+  - The result is the verdict `{passed, reasons}`.
+- **Regenerate at most once:** a failed verdict sends the agent back to `generate`, with the
+  reasons added as feedback.
+- **Refusal path:** a second failure goes to `finalize`, which returns a refusal with decision
+  `insufficient`. There is never a third generation.
+- **direct_answer:** a short reply with no retrieval (prompt `v008_direct`), using the
+  conversation so far.
+- **act** ([atlas/agents/nodes/act.py](atlas/agents/nodes/act.py)): runs the Stage 9 tool loop
+  over the registry (built-in tools plus the Stage 10 MCP tools).
+  - Side-effect tools go through the same approval gate as before.
+  - Denied steps are recorded in `tool_steps` but not executed, and the reply says the action
+    wasn't approved.
+- **Test:** `uv run pytest tests/agents/test_answer_nodes.py`
+- **Expected:** `5 passed`
+
+
 
 
 ## Stage 12 — Distributed deployment
