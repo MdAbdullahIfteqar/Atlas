@@ -428,7 +428,7 @@ skipped by default. Select them with `-m`:
 - **Run:** `uv run atlas ingest build-corpus --max-artificial 20000`
 - **Output:**
   - `data/processed/corpus.jsonl`: one `{doc_id, text, source_qid, split}` per line.
-  - `data/processed/qid_to_doc.json`: test question id â†’ its abstract's doc id, the answer key
+  - `data/processed/qid_to_doc.json`: test question id → its abstract's doc id, the answer key
     for retrieval evaluation.
   - Both are gitignored and rebuilt by the command.
 - **Size knob:** `--max-artificial` sets how many distractors are added. More makes retrieval
@@ -462,7 +462,7 @@ skipped by default. Select them with `-m`:
   `cl100k_base` as the fixed chunker.
 - **Compared with fixed:** chunks tend to be whole paragraphs or whole sentences, and none are
   cut mid-sentence unless a single sentence is longer than `chunk_size`. Chunk sizes vary more.
-- **Run:** `uv run atlas ingest chunk --strategy recursive --chunk-size 256 --overlap 32` â†’
+- **Run:** `uv run atlas ingest chunk --strategy recursive --chunk-size 256 --overlap 32` →
   `data/processed/chunks_recursive.jsonl`
 - **Test:** `uv run pytest tests/ingest/test_chunking_recursive.py`
 - **Expected:** `3 passed`
@@ -478,7 +478,7 @@ skipped by default. Select them with `-m`:
   than fixed or recursive chunking (minutes on CPU for the default corpus).
 - **Install:** `uv sync --extra hf`. The embedding libraries are in the optional `hf` extra so the
   default install and CI stay small.
-- **Run:** `uv run atlas ingest chunk --strategy semantic` â†’ `data/processed/chunks_semantic.jsonl`
+- **Run:** `uv run atlas ingest chunk --strategy semantic` → `data/processed/chunks_semantic.jsonl`
 - **Test:** `uv run pytest tests/ingest/test_chunking_semantic.py -m slow` downloads the small
   model.
 - **Expected:** `2 passed`
@@ -589,11 +589,11 @@ skipped by default. Select them with `-m`:
      `tests/stores/test_contract.py`.
   3. Mark it `integration` if it needs Docker, or `network` if it needs an API key.
 - **Test:** `uv run pytest tests/stores/test_contract.py`
-- **Expected:** `8 passed` (4 tests Ã— 2 stores)
+- **Expected:** `8 passed` (4 tests × 2 stores)
 
 ### RAG chain
 
-- **What it does:** `retrieve â†’ format â†’ prompt â†’ LLM â†’ parse`, built as a LangChain (LCEL)
+- **What it does:** `retrieve → format → prompt → LLM → parse`, built as a LangChain (LCEL)
   pipeline in `atlas.rag.chain.build_rag_chain`.
   - The top k chunks become `[chunk_id] text` blocks in rank order.
   - The versioned prompt is filled with that context and the question.
@@ -677,7 +677,7 @@ skipped by default. Select them with `-m`:
 
   | variant | accuracy | macro-F1 | faithfulness | answer relevancy | context precision | context recall |
   |---|---|---|---|---|---|---|
-  | V0 | | | â€“ | â€“ | â€“ | â€“ |
+  | V0 | | | – | – | – | – |
   | V1 | | | | | | |
 
 - **Test:** `uv run pytest tests/eval/test_rag_eval.py` (RAGAS is stubbed)
@@ -742,7 +742,7 @@ skipped by default. Select them with `-m`:
 - **Model:** `cross-encoder/ms-marco-MiniLM-L-6-v2` (about 90 MB, trained on MS MARCO passage
   ranking). Any sentence-transformers `CrossEncoder` id works. It needs `uv sync --extra hf`.
 - **Latency cost:** one cross-encoder forward pass per candidate, so 50 candidates add roughly
-  0.1â€“0.5 s per query on CPU and far less on GPU. Lower `candidates` to trade recall for speed.
+  0.1–0.5 s per query on CPU and far less on GPU. Lower `candidates` to trade recall for speed.
 - **Test:**
   - `uv run pytest tests/retrieve/test_rerank.py` stubs the model.
   - `uv run pytest tests/retrieve/test_rerank.py -m slow` uses the real cross-encoder.
@@ -753,7 +753,7 @@ skipped by default. Select them with `-m`:
 - **What it does:** `PgVectorStore` keeps chunks in a PostgreSQL table
   `(chunk_id, doc_id, text, metadata jsonb, embedding vector(dim))` with an HNSW index on cosine
   distance.
-  - Search orders by `embedding <=> query`, and score = 1 âˆ’ distance.
+  - Search orders by `embedding <=> query`, and score = 1 − distance.
   - `where={"year": 2014}` becomes `metadata->>'year' = '2014'`, so filtering happens inside
     the database.
 - **Service:** `make up` now also starts `pgvector` (image `pgvector/pgvector:pg16`) on port
@@ -833,12 +833,12 @@ skipped by default. Select them with `-m`:
     pricing page.
 - **Config:** `retrieval.store: {type: pinecone, index_name: atlas, namespace: pubmed, dim: 384}`
 - **Test:** `uv run pytest tests/stores -m network -k pinecone`. Each test uses its own
-  `test-â€¦` namespace and deletes it afterwards. Writes are eventually consistent, so the fixture
+  `test-…` namespace and deletes it afterwards. Writes are eventually consistent, so the fixture
   polls `count()` (for up to 30 s) before searching.
 - **Expected:** with a key `4 passed`; without one `4 skipped`.
 - **Cost caution:** usage is billed per read, write and stored vector. Delete namespaces and
   indexes you no longer need (the console's Indexes page, or `Pinecone().delete_index(name)`).
-  An interrupted test run can leave a `test-â€¦` namespace behind in `atlas-test`.
+  An interrupted test run can leave a `test-…` namespace behind in `atlas-test`.
 
 ### Vector store bake-off
 
@@ -853,7 +853,7 @@ skipped by default. Select them with `-m`:
 
   The queries are the embeddings of the first 200 frozen test questions. Output goes to
   `results/bench_stores.csv` and an MLflow run `store-bake-off` (tag `stage=4`).
-  `atlas bench --config â€¦` still runs the Stage 1 LLM throughput benchmark.
+  `atlas bench --config …` still runs the Stage 1 LLM throughput benchmark.
 - **Columns:**
 
   | column | meaning |
@@ -864,18 +864,20 @@ skipped by default. Select them with `-m`:
   | `query_p50_ms` / `query_p95_ms` | median and 95th-percentile query latency |
   | `recall_at_10` | share of the exact top 10 (FAISS flat) the store returns |
   | `filter_ok` | a `where={"bucket": 3}` search returns only matching chunks |
-  | `status` | `ok`, `skipped: â€¦` (unavailable) or `error: â€¦` |
+  | `status` | `ok`, `skipped: …` (unavailable) or `error: …` |
 
 - **Results** (fill in from the CSV; hybrid native and ops effort are your judgement):
 
+  Measured on 38,172 fixed-size chunks (384-dim) with 200 test-question queries, on one laptop.
+
   | store | index time | p50 | p95 | recall@10 | filters | hybrid native | ops effort |
   |---|---|---|---|---|---|---|---|
-  | faiss | | | | | | no | none (in-process) |
-  | chroma | | | | | | no | low |
-  | pgvector | | | | | | no | low (it's Postgres) |
-  | weaviate | | | | | | yes | medium |
-  | milvus | | | | | | yes (2.5+) | high (cluster) |
-  | pinecone | | | | | | yes | none (managed) |
+  | faiss | 0.07 s | 4.4 ms | 5.7 ms | 1.000 | ok | no | none (in-process) |
+  | chroma | 52.3 s | 12.3 ms | 28.0 ms | 0.993 | ok | no | low |
+  | pgvector | 48.7 s | 1.7 ms | 3.2 ms | 0.975 | ok | no | low (it's Postgres) |
+  | weaviate | 19.4 s | 3.2 ms | 4.9 ms | 0.991 | ok | yes | medium |
+  | milvus | 11.1 s | 4.5 ms | 7.0 ms | 0.953 | ok | yes (2.5+) | high (cluster) |
+  | pinecone | skipped (no key) | | | | | yes | none (managed) |
 
 - **Test:** `uv run pytest tests/bench/test_stores_bench.py` runs faiss and chroma on 500 random
   vectors, plus pinecone without a key.
@@ -926,9 +928,17 @@ skipped by default. Select them with `-m`:
   ```
 
 - **The decision:** [configs/default.yaml](configs/default.yaml) is hybrid + rerank on Milvus.
-  For now that's the plan's tie rule ("hybrid_rerank + milvus if results are close"); update it
-  from the report once the comparison has run. Why: ___ (fill in from `stage4.md`). Expect
-  hybrid + rerank â‰¥ dense on recall@5; if not, note it in the report.
+  Why, from `eval/reports/stage4.md` (first 300 test questions, retrieval only):
+  - **Recipe:** hybrid + rerank had the best recall@5 (0.977, vs 0.973 hybrid and 0.967 dense)
+    and MRR (0.952 vs 0.938 and 0.928), so it's the default. As expected, hybrid + rerank ≥
+    dense.
+  - **Store:** the self-hosted stores are close. All pass the filter check, with p50 between 1.7
+    and 12 ms. Under the plan's rule ("hybrid_rerank + milvus if results are close"), Milvus is
+    the production store because it scales out to a cluster in Stage 12. Its recall@10 (0.953)
+    was the lowest at default HNSW search settings; raising its `ef` search parameter is the
+    tuning knob if that gap matters. pgvector was the fastest (1.7 ms p50) and Weaviate had the
+    best recall of the databases (0.991).
+  - The V1 RAG part of each recipe (`--skip-rag` was used here) still has to be run.
 - **Override the default:** pass another config, or use `--set`, e.g.
   `atlas ask "..." --config configs/default.yaml --set retrieval.store.type=faiss` to run without
   Docker, or `--set retrieval.rerank.enabled=false` to skip reranking.
@@ -937,9 +947,9 @@ skipped by default. Select them with `-m`:
 
 ### Stage 4 exit criteria
 
-- [ ] Bake-off table filled in from `results/bench_stores.csv`
-- [ ] Production store chosen (and noted above)
-- [ ] `configs/default.yaml` set from `eval/reports/stage4.md`; report and summary committed
+- [x] Bake-off table filled in from `results/bench_stores.csv` (Pinecone pending a key)
+- [x] Production store chosen (Milvus, noted above)
+- [x] `configs/default.yaml` set from `eval/reports/stage4.md`; report and summary committed
 
 
 

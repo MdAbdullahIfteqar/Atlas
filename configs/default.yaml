@@ -1,7 +1,7 @@
 # The default Atlas pipeline after Stage 4: hybrid retrieval + cross-encoder reranking, served
 # from Milvus (the production store chosen for Stage 12's cluster).
-# Provisional: chosen by the plan's rule "hybrid_rerank + milvus if results are close" until
-# `atlas eval retrieval-recipes` has been run; update it from eval/reports/stage4.md.
+# Chosen from eval/reports/stage4.md: hybrid_rerank had the best recall@5 (0.977) and MRR
+# (0.952); the stores were close, so Milvus (cluster-ready for Stage 12) per the plan's rule.
 # Override any value with --set, e.g. --set retrieval.store.type=faiss to run without Docker.
 experiment_name: default
 llm:
