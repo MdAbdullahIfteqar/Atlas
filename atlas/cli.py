@@ -936,18 +936,44 @@ def share(
 @app.command("agent")
 def agent(
     question: Annotated[str, typer.Argument(help="Your question or request.")],
+    thread: Annotated[
+        str | None, typer.Option(help="Conversation id: reuse it to keep memory across calls.")
+    ] = None,
+    mcp: Annotated[bool, typer.Option(help="Connect the MCP servers (Slack, notes, ...).")] = False,
     config: Annotated[Path, typer.Option(exists=True, help="Atlas config.")] = Path(
         "configs/default.yaml"
     ),
 ) -> None:
-    """Run the agent once; print the answer and the path of nodes it took."""
+    """Run the agent; print the answer and the node path. Side effects ask y/n/edit first."""
+    import contextlib
     import json
+    import uuid
+
+    from langgraph.types import Command
 
     from atlas.agents.factory import build_deps
     from atlas.agents.graph import build_agent_graph, run_agent
+    from atlas.agents.memory import InterruptGate, build_checkpointer
 
-    graph = build_agent_graph(build_deps(_load_or_exit(config, None)))
-    out = run_agent(graph, question)
+    run_cfg = {"configurable": {"thread_id": thread or f"cli-{uuid.uuid4().hex[:8]}"}}
+    with contextlib.ExitStack() as stack:
+        manager = None
+        if mcp:
+            from atlas.mcp_client.manager import MCPManager
+
+            manager = stack.enter_context(MCPManager.from_config("configs/mcp/servers.yaml"))
+        deps = build_deps(_load_or_exit(config, None), gate=InterruptGate(), mcp_manager=manager)
+        graph = build_agent_graph(deps, checkpointer=build_checkpointer())
+        out = run_agent(graph, question, run_cfg)
+        while "__interrupt__" in out:  # paused before a side effect: ask, then resume
+            pending = out["__interrupt__"][0].value
+            typer.echo(f"Pending action: {pending['tool']} {pending['args_preview']}")
+            choice = typer.prompt("Approve? [y]es / [n]o / [e]dit", default="n").strip().lower()
+            resume: dict = {"approved": choice in ("y", "yes", "e", "edit")}
+            if choice in ("e", "edit"):
+                edited = typer.prompt("New arguments (JSON)", default=json.dumps(pending["args"]))
+                resume["edited_args"] = json.loads(edited)
+            out = graph.invoke(Command(resume=resume), run_cfg)
     answer = out.get("answer") or {}
     typer.echo(answer.get("answer", "") if isinstance(answer, dict) else str(answer))
     if isinstance(answer, dict) and answer.get("decision"):
@@ -955,6 +981,7 @@ def agent(
             json.dumps({k: answer[k] for k in ("decision", "cited_chunk_ids") if k in answer})
         )
     typer.echo("path: " + " -> ".join(out.get("path", [])))
+    typer.echo(f"thread: {run_cfg['configurable']['thread_id']}")
     for err in out.get("errors", []):
         typer.echo(f"warning: {err}", err=True)
 

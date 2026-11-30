@@ -35,6 +35,12 @@ def route_question(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
     schema = deps.get("route_schema", RouteDecision)
     decision, raw, _ = generate_structured(deps.llm, messages, schema)
     update: dict[str, Any] = {"path": ["router"]}
+    if deps.get("compact_memory", True):  # fold turns older than the last 6 into a summary
+        from atlas.agents.memory import compact_messages
+
+        compacted = compact_messages(state, deps.llm, int(deps.get("keep_turns", 6)))
+        if compacted:
+            update["messages"] = compacted
     if decision is None:
         update["route"] = FALLBACK_ROUTE
         update["errors"] = [f"router: invalid output, fell back to {FALLBACK_ROUTE}: {raw[:200]}"]

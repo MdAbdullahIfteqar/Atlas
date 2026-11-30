@@ -37,8 +37,8 @@ TURN_RESET: dict[str, Any] = {
 }  # fmt: skip
 
 
-def build_agent_graph(deps: AgentDeps) -> Any:
-    """The compiled agent graph."""
+def build_agent_graph(deps: AgentDeps, checkpointer: Any = None) -> Any:
+    """The compiled agent graph; with a checkpointer, runs need {"configurable": {"thread_id"}}."""
     g = StateGraph(AgentState)
 
     def add(name: str, fn: Any) -> None:
@@ -67,7 +67,7 @@ def build_agent_graph(deps: AgentDeps) -> Any:
     g.add_conditional_edges("verify", decide_after_verify, ["generate", "finalize"])
     for name in ("direct_answer", "act", "finalize"):
         g.add_edge(name, END)
-    return g.compile()
+    return g.compile(checkpointer=checkpointer)
 
 
 def run_agent(graph: Any, question: str, config: dict[str, Any] | None = None) -> dict[str, Any]:

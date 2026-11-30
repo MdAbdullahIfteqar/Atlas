@@ -33,7 +33,10 @@ def act(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
     messages = [ChatMessage("system", ACT_SYSTEM), *history(state)]
     if not messages[-1:] or messages[-1].content != state["question"]:
         messages.append(ChatMessage("user", state["question"]))
-    out = run_tool_loop(deps.llm, messages, deps.registry, deps.gate,
+    from atlas.agents.memory import CheckpointedLLM
+
+    llm = CheckpointedLLM(deps.llm)  # model calls are replayed, not repeated, after a resume
+    out = run_tool_loop(llm, messages, deps.registry, deps.gate,
                         max_iterations=int(deps.get("max_tool_iterations", 6)))  # fmt: skip
     steps = [step_dict(s) for s in out.steps]
     text = out.final_text or "(no reply)"

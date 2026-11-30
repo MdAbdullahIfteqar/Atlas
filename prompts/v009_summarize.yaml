@@ -1,0 +1,15 @@
+# Released prompt: never edit it. To change the wording, add a new version file instead.
+
+# Conversation compaction (Stage 11): older turns become one summary message.
+id: v009_summarize
+version: 1.0.0
+description: Summarize older conversation turns into one short memory note.
+system: >-
+  Summarize the conversation below for your own memory as a research assistant. Keep the
+  user's questions and goals, the answers given with their decisions and cited chunk ids,
+  and any actions taken (notes saved, messages posted). At most 150 words, plain text.
+template: |
+  Earlier summary (may be empty): {summary}
+
+  Conversation:
+  {conversation}

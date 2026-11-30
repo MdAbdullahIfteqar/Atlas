@@ -43,3 +43,4 @@ data/notes.db
 data/audit/
 # Email drafts (atlas-email MCP server)
 data/drafts/
+data/agent_checkpoints.db*

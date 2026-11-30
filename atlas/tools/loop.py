@@ -75,6 +75,11 @@ def _content(value: Any) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
 
 
+def _control_flow(exc: BaseException) -> bool:
+    """LangGraph's interrupt()/Command signals (GraphBubbleUp): must propagate, not be caught."""
+    return any(c.__name__ == "GraphBubbleUp" for c in type(exc).__mro__)
+
+
 def run_tool_loop(
     llm: Any,
     messages: Sequence[ChatMessage],
@@ -91,6 +96,8 @@ def run_tool_loop(
         try:
             reply = llm.generate(convo, tools=tools, tool_choice="auto")
         except Exception as exc:
+            if _control_flow(exc):
+                raise
             return ToolLoopResult(f"ERROR: {exc!r}", steps, "error", convo)
         if not reply.tool_calls:  # a plain answer: done
             convo.append(ChatMessage("assistant", reply.text))
@@ -108,6 +115,11 @@ def run_tool_loop(
                     step.approved = approval_gate.request(tool.name, step.args)
                     if not step.approved:
                         raise PermissionError("denied by user")
+                    edited = getattr(approval_gate, "edited_args", None)
+                    if edited:  # the approver changed the arguments (human-in-the-loop edit)
+                        approval_gate.edited_args = None
+                        args = registry.validate(call["name"], json.dumps(edited))
+                        step.args = args.model_dump()
                 step.result = _run_with_timeout(tool.func, args, tool.timeout_s, per_tool_retries)
                 content = _content(step.result)
             except PermissionError as exc:
@@ -115,6 +127,8 @@ def run_tool_loop(
             except TimeoutError as exc:
                 step.error, content = "timeout", f"error: {exc}"
             except Exception as exc:  # ToolArgError or a failing tool: the model sees why
+                if _control_flow(exc):  # an approval interrupt: pause the graph here
+                    raise
                 step.error, content = str(exc), f"error: {exc}"
             step.duration_s = time.perf_counter() - start
             steps.append(step)

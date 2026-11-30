@@ -25,7 +25,7 @@ def _path(responses: list[Any], question: str = "Does metformin reduce cancer ri
     graph = build_agent_graph(_deps(responses))
     visited: list[str] = []
     for update in graph.stream({"question": question}, stream_mode="updates"):
-        visited += list(update)
+        visited += [k for k in update if not k.startswith("_")]  # skip task results
     return visited[:2]  # router and the node it chose
 
 

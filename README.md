@@ -2058,6 +2058,40 @@ weak queries, generates and verifies a cited answer, and acts through tools with
 - **Test:** `uv run pytest tests/agents/test_answer_nodes.py`
 - **Expected:** `5 passed`
 
+### Memory and approvals
+
+- **Threads:** every run takes `{"configurable": {"thread_id": ...}}`. The same thread id keeps
+  the conversation, so a follow-up such as "and what about in women?" sees the earlier exchange.
+  Per-turn fields (documents, rewrites, path) reset each turn.
+- **Checkpoints:** saved in `data/agent_checkpoints.db` (SQLite, gitignored). Set
+  `AGENT_CHECKPOINT_DB_URL` to use Postgres instead; it needs
+  `uv add langgraph-checkpoint-postgres`. Checkpoints survive restarts.
+- **Interrupt/resume** ([atlas/agents/memory.py](atlas/agents/memory.py)):
+  - Before a side-effect tool runs, `InterruptGate` calls LangGraph's `interrupt()` with
+    `{tool, args, args_preview}`, and the graph pauses.
+  - The caller resumes with `Command(resume={"approved": bool, "edited_args": {...}})`. Edited
+    arguments are validated again before the tool runs.
+  - LangGraph re-runs the paused node on resume. The act node's model calls go through a
+    checkpointed `@task`, so they are replayed from the checkpoint, not generated again.
+- **CLI transcript:**
+
+  ```text
+  > uv run atlas agent "share the metformin evidence in #atlas-test" --thread t1 --mcp
+  Pending action: atlas-slack__post_message {"channel": "#atlas-test", "text": "Metformin ..."}
+  Approve? [y]es / [n]o / [e]dit [n]: y
+  Posted the summary to #atlas-test.
+  path: router -> act
+  thread: t1
+  > uv run atlas agent "what did you just post?" --thread t1
+  ```
+
+- **Compaction:** when a thread has more than 6 turns, the router folds the older turns (and any
+  earlier summary) into one summary message at the top (prompt `v009_summarize`). Only the last
+  6 turns stay word for word.
+- **Test:** `uv run pytest tests/agents/test_memory_hitl.py`
+- **Expected:** `5 passed`
+
+
 
 
 
