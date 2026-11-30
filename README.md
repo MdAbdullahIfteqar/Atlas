@@ -355,7 +355,7 @@ skipped by default. Select them with `-m`:
 
   | backend | tok/s @1 | tok/s @8 | tok/s @32 | p95 latency | memory |
   |---|---|---|---|---|---|
-  | ollama | | | | | |
+  | ollama (llama3.2:3b) | 39.4 | 81.5 | 79.4 | 7.3 s @1, 27.0 s @8, 92.7 s @32 | 2.6 GB (GPU) |
   | llamacpp q4 | | | | | |
   | llamacpp q8 | | | | | |
   | vllm | | | | | |
@@ -408,14 +408,14 @@ skipped by default. Select them with `-m`:
 - **Answer parsing:** the last `Answer: yes|no|maybe` (any case) wins. Without one, the last
   standalone yes/no/maybe word is used, and otherwise the reply counts as unparsed (wrong).
   Macro-F1 averages yes, no and maybe equally, so the rare `maybe` class counts.
-- **Result:** V0 accuracy: __ / macro-F1: __
+- **Result:** V0 accuracy: 0.535 / macro-F1: 0.362 (ollama `llama3.2:3b`, 1,000 questions, unparsed 8.3%; [eval/reports/v0.md](eval/reports/v0.md))
 - **Test:** `uv run pytest tests/eval/test_closed_book.py`
 - **Expected:** `7 passed` (5 parsing cases, scoring, and a FakeLLM run on the fixture).
 
 ### Stage 1 exit criteria
 
-- [ ] Backend table under **Benchmark** filled in
-- [ ] V0 logged in MLflow (`variant=V0`), with the result line above filled in
+- [ ] Backend table under **Benchmark** filled in (ollama done; llama.cpp and vLLM still to run)
+- [x] V0 logged in MLflow (`variant=V0`), with the result line above filled in
 
 ## Stage 2 — Ingestion and chunking
 

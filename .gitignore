@@ -33,3 +33,5 @@ models/
 # Training outputs and model weight files (often several GB)
 outputs/
 *.gguf
+# Per-question predictions contain the frozen test questions and labels: keep them local
+eval/reports/*_predictions.jsonl
