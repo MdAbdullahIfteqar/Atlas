@@ -673,20 +673,28 @@ skipped by default. Select them with `-m`:
   - **answer relevancy:** how directly the answer addresses the question.
   - **context precision:** whether the useful contexts are ranked near the top.
   - **context recall:** how much of the gold long answer the contexts cover.
-- **Results** (fill in; V0 from Stage 1):
+- **Results** (ollama `llama3.2:3b`; report: [eval/reports/v1.md](eval/reports/v1.md)):
 
   | variant | accuracy | macro-F1 | faithfulness | answer relevancy | context precision | context recall |
   |---|---|---|---|---|---|---|
-  | V0 | | | – | – | – | – |
-  | V1 | | | | | | |
+  | V0 | 0.535 | 0.362 | – | – | – | – |
+  | V1 | 0.495 | 0.439 | 0.767 | 0.426 | 1.000 | 0.771 |
+
+  - **The comparison is uneven.** V0 ran on all 1,000 test questions; V1 ran on the first 200
+    (`--limit 200`, 3% unparsed). V1 retrieved with the `fixed` chunker, dense search, k=5.
+  - **Accuracy fell, macro-F1 rose.** V1 is more balanced across yes / no / maybe but gets fewer
+    answers right overall.
+  - **The RAGAS scores are partial.** About half of the 800 judge jobs (4 metrics x 200) failed:
+    261 timeouts and 153 judge replies that couldn't be parsed. Each score averages only the jobs
+    that finished. Context precision of 1.000 most likely reflects that.
 
 - **Test:** `uv run pytest tests/eval/test_rag_eval.py` (RAGAS is stubbed)
 - **Expected:** `3 passed`
 
 ### Stage 3 exit criteria
 
-- [ ] V1 logged in MLflow (`variant=V1`) and the table above filled in
-- [ ] V1 accuracy > V0 accuracy
+- [x] V1 logged in MLflow (`variant=V1`) and the table above filled in
+- [ ] V1 accuracy > V0 accuracy (not met: 0.495 vs 0.535; see the notes under Results)
 
 
 
