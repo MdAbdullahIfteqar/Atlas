@@ -3,7 +3,8 @@
     atlas ingest chunk --strategy fixed        -> data/processed/chunks_fixed.jsonl
 
 Strategies (all registered in CHUNKERS, picked by name with get_chunker):
-    fixed  - fixed-size token windows with overlap (the baseline)
+    fixed      - fixed-size token windows with overlap (the baseline)
+    recursive  - split by paragraph, then line, then sentence, then word, following structure
 Sizes are in tokens, counted with llama_index's default tokenizer (tiktoken cl100k_base).
 """
 
@@ -77,8 +78,38 @@ class FixedSizeChunker:
         return _make_chunks(doc, self._splitter.split_text(doc["text"]))
 
 
-# Strategy name -> class. Later commits add "recursive" and "semantic".
-CHUNKERS: dict[str, Callable[..., Chunker]] = {"fixed": FixedSizeChunker}
+class RecursiveChunker:
+    """Structure-aware: tries paragraph breaks first, then lines, sentences, words."""
+
+    # Tried in order: a piece that's still too big is split again with the next separator.
+    SEPARATORS = ["\n\n", "\n", ". ", " "]
+
+    def __init__(self, chunk_size: int = 256, overlap: int = 32) -> None:
+        from langchain_text_splitters import RecursiveCharacterTextSplitter  # lazy import
+
+        self.chunk_size, self.overlap = chunk_size, overlap
+        # from_tiktoken_encoder: measure length in cl100k_base tokens (same as the fixed
+        # chunker), not characters. keep_separator="end": ". " stays at the end of the sentence
+        # it closes, so chunks end with "." instead of the next chunk starting with ". ".
+        self._splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
+            encoding_name="cl100k_base",
+            chunk_size=chunk_size,
+            chunk_overlap=overlap,
+            separators=self.SEPARATORS,
+            keep_separator="end",
+        )
+
+    def split(self, doc: dict[str, Any]) -> list[Chunk]:
+        """Split one document along its paragraph and sentence structure."""
+        pieces = [p.strip() for p in self._splitter.split_text(doc["text"]) if p.strip()]
+        return _make_chunks(doc, pieces)
+
+
+# Strategy name -> class. A later commit adds "semantic".
+CHUNKERS: dict[str, Callable[..., Chunker]] = {
+    "fixed": FixedSizeChunker,
+    "recursive": RecursiveChunker,
+}
 
 
 def get_chunker(name: str, **kwargs: Any) -> Chunker:

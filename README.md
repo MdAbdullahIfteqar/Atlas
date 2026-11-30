@@ -453,6 +453,21 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/ingest/test_chunking_fixed.py`
 - **Expected:** `4 passed`
 
+### Chunking: recursive
+
+- **What it does:** follows the document's structure instead of a fixed window. It first splits
+  at paragraph breaks (`\n\n`); any piece still over `chunk_size` is split at line breaks, then
+  sentence ends (`. `), then spaces. Small neighbouring pieces are merged back up to `chunk_size`.
+  It uses langchain's `RecursiveCharacterTextSplitter`, counting tokens with the same tiktoken
+  `cl100k_base` as the fixed chunker.
+- **Compared with fixed:** chunks tend to be whole paragraphs or whole sentences, and none are
+  cut mid-sentence unless a single sentence is longer than `chunk_size`. Chunk sizes vary more.
+- **Run:** `uv run atlas ingest chunk --strategy recursive --chunk-size 256 --overlap 32` â†’
+  `data/processed/chunks_recursive.jsonl`
+- **Test:** `uv run pytest tests/ingest/test_chunking_recursive.py`
+- **Expected:** `3 passed`
+
+
 
 
 ## Stage 3 — RAG v1
