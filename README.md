@@ -655,6 +655,40 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/rag/test_llamaindex_engine.py`
 - **Expected:** `3 passed`: one equivalence test, plus the framework switch for each framework.
 
+### V1 evaluation
+
+- **What it does:** runs the configured RAG pipeline on the frozen test questions and logs
+  variant `V1` (base model + RAG) to MLflow. It writes `eval/reports/v1.md` and
+  `v1_predictions.jsonl`. An unparseable answer or a failed call counts as wrong, never skipped.
+- **Run:** `uv run atlas eval rag --config configs/rag.yaml --limit 200`. Add `--workers 8` with
+  vLLM, and `--variant V1b` to try a variation without overwriting V1.
+- **Judge configuration** (`eval` in [configs/rag.yaml](configs/rag.yaml)):
+  - `eval.judge` is any registered backend (`backend`, `model`, `base_url`), such as Ollama or an
+    OpenAI-compatible vLLM server.
+  - `eval.embed_model` is the embedder used by answer relevancy.
+  - A judge stronger than the answering model gives more trustworthy scores. Without
+    `eval.judge`, only accuracy and macro-F1 are computed.
+- **RAGAS metrics:**
+  - **faithfulness:** the share of the answer's claims supported by the retrieved contexts.
+  - **answer relevancy:** how directly the answer addresses the question.
+  - **context precision:** whether the useful contexts are ranked near the top.
+  - **context recall:** how much of the gold long answer the contexts cover.
+- **Results** (fill in; V0 from Stage 1):
+
+  | variant | accuracy | macro-F1 | faithfulness | answer relevancy | context precision | context recall |
+  |---|---|---|---|---|---|---|
+  | V0 | | | â€“ | â€“ | â€“ | â€“ |
+  | V1 | | | | | | |
+
+- **Test:** `uv run pytest tests/eval/test_rag_eval.py` (RAGAS is stubbed)
+- **Expected:** `3 passed`
+
+### Stage 3 exit criteria
+
+- [ ] V1 logged in MLflow (`variant=V1`) and the table above filled in
+- [ ] V1 accuracy > V0 accuracy
+
+
 
 
 

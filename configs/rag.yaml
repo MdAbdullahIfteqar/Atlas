@@ -12,3 +12,12 @@ prompt_id: v003_rag      # answer only from the context, cite chunk ids, end wit
 retrieval:
   chunker: fixed         # which data/processed/index_faiss_<chunker> to search
   k: 5                   # chunks put into the prompt
+eval:
+  # Judge LLM for the RAGAS metrics: any registered backend (an OpenAI-compatible vLLM server
+  # or Ollama). A stronger judge than the answering model gives more trustworthy scores.
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2   # for answer_relevancy

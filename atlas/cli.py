@@ -329,6 +329,26 @@ def ask(
     typer.echo("retrieved: " + ", ".join(c["chunk_id"] for c in answer.contexts))
 
 
+@eval_app.command("rag")
+def eval_rag(
+    config: Annotated[
+        Path,
+        typer.Option("--config", "-c", exists=True, dir_okay=False, help="Experiment YAML."),
+    ] = Path("configs/rag.yaml"),
+    limit: Annotated[int | None, typer.Option(help="Only the first N questions.")] = None,
+    workers: Annotated[int, typer.Option(help="Questions answered in parallel.")] = 1,
+    variant: Annotated[str, typer.Option(help="Variant name for tags and report files.")] = "V1",
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+) -> None:
+    """V1: RAG on the frozen test split -> accuracy, macro-F1 and RAGAS metrics in MLflow."""
+    from atlas.eval.rag_eval import run_rag_eval
+
+    cfg = _load_or_exit(config, overrides)
+    metrics = run_rag_eval(cfg, limit=limit, variant=variant, workers=workers)
+    for name, value in metrics.items():
+        typer.echo(f"{name}: {value:.4f}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

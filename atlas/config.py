@@ -45,6 +45,7 @@ class AtlasConfig(BaseModel):
     seed: int = 42  # random seed, for reproducible runs
     retrieval: dict[str, Any] | None = None  # RAG settings; None = no retrieval (until Stage 3)
     rag: dict[str, Any] = {}  # RAG pipeline options, e.g. {"framework": "llamaindex"}
+    eval: dict[str, Any] = {}  # evaluation options, e.g. {"judge": {backend, model, base_url}}
     extra: dict[str, Any] = {}  # anything else an experiment needs
 
 

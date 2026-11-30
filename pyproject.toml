@@ -22,6 +22,7 @@ dependencies = [
     "numpy>=2.4.6",                  # vectors: embeddings and vector-store inputs
     "pydantic>=2.14.4",             # typed config models with validation (atlas/config.py)
     "pyyaml>=6.0.4",                # reads YAML config files
+    "ragas>=0.4.4",                  # RAG metrics: faithfulness, relevancy, context P/R
     "scikit-learn>=1.9.1",          # eval metrics: accuracy, macro-F1 (atlas/eval/)
     "typer>=0.29.3",                # command-line interface built from type hints (atlas/cli.py)
 ]
