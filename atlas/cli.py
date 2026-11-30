@@ -253,13 +253,6 @@ index_app = typer.Typer(help="Vector index commands.", no_args_is_help=True)
 app.add_typer(index_app, name="index")
 
 
-def _index_dir(store: str, strategy: str) -> Path:
-    """Where `atlas index build` saves an index, e.g. data/processed/index_faiss_fixed."""
-    from atlas.ingest.corpus import PROCESSED_DIR
-
-    return PROCESSED_DIR / f"index_{store}_{strategy}"
-
-
 @index_app.command("build")
 def index_build(
     store: Annotated[str, typer.Option(help="Vector store type.")] = "faiss",
@@ -271,24 +264,14 @@ def index_build(
         "sentence-transformers/all-MiniLM-L6-v2"
     ),
 ) -> None:
-    """Embed chunks_<strategy>.jsonl and save a searchable index."""
-    from atlas.embed.st import Embedder
-    from atlas.ingest.corpus import PROCESSED_DIR
-    from atlas.jsonl import read_jsonl
-    from atlas.stores.faiss_store import FaissStore
+    """Embed chunks_<strategy>.jsonl (chunking the corpus first if needed) and save an index."""
+    from atlas.retrieve.indexes import build_faiss_index
 
     if store != "faiss":
         typer.echo("Error: only --store faiss is saved to disk; other stores load via config")
         raise typer.Exit(code=2)
-    chunks = read_jsonl(PROCESSED_DIR / f"chunks_{strategy}.jsonl")
-    embedder = Embedder(model_name=model)
-    vecs = embedder.encode([c["text"] for c in chunks])
-    faiss_store = FaissStore(dim=vecs.shape[1], index_type=index_type)
-    faiss_store.build(chunks, vecs)
-    out = _index_dir(store, strategy)
-    faiss_store.save(out)
-    (out / "embed_model.txt").write_text(model, encoding="utf-8")  # search must use the same one
-    typer.echo(f"indexed {len(chunks)} chunks into {out}")
+    out = build_faiss_index(strategy, model=model, index_type=index_type)
+    typer.echo(f"index saved to {out}")
 
 
 @app.command("search")
@@ -298,15 +281,26 @@ def search(
     strategy: Annotated[str, typer.Option(help="Which chunk index to search.")] = "fixed",
 ) -> None:
     """Print the k best chunks for a query: rank, score, chunk id and the start of the text."""
-    from atlas.embed.st import Embedder
-    from atlas.retrieve.semantic import SemanticRetriever
-    from atlas.stores.faiss_store import FaissStore
+    from atlas.retrieve.indexes import load_semantic_retriever
 
-    directory = _index_dir("faiss", strategy)
-    model = (directory / "embed_model.txt").read_text(encoding="utf-8").strip()
-    retriever = SemanticRetriever(Embedder(model_name=model), FaissStore.load(directory))
+    retriever = load_semantic_retriever(strategy, build_if_missing=False)
     for rank, hit in enumerate(retriever.retrieve(query, k), start=1):
         typer.echo(f"{rank}. {hit.score:.3f}  {hit.chunk_id}  {hit.text[:80]!r}")
+
+
+@eval_app.command("retrieval")
+def eval_retrieval(
+    strategies: Annotated[str, typer.Option(help="Comma-separated chunkers to compare.")] = (
+        "fixed,recursive,semantic"
+    ),
+    n: Annotated[int, typer.Option(help="Number of test questions.")] = 100,
+) -> None:
+    """Stage 2: recall@k and MRR per chunking strategy -> eval/reports/stage2_chunking.md."""
+    from atlas.eval.retrieval import compare_chunkers
+
+    results = compare_chunkers([s.strip() for s in strategies.split(",") if s.strip()], n=n)
+    for name, m in results.items():
+        typer.echo(f"{name:<10} " + "  ".join(f"{k} {v:.3f}" for k, v in m.items()))
 
 
 # Lets `python -m atlas.cli run ...` work too.

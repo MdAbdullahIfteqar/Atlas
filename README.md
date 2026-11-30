@@ -525,6 +525,36 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/stores/test_faiss.py` uses synthetic vectors, no model.
 - **Expected:** `4 passed`
 
+### Retrieval evaluation
+
+- **What it does:** for each chunking strategy, builds (or loads) a FAISS flat index, retrieves
+  for the first `--n` frozen test questions, and scores how well each question's own abstract is
+  found. Chunk hits are collapsed to documents first, so several chunks of one abstract count
+  once. Each strategy is logged to MLflow (tags `stage=2`, `chunker=<name>`).
+- **Run:** `uv run atlas eval retrieval --strategies fixed,recursive,semantic --n 100`. It builds
+  any missing chunk files and indexes first, and needs `corpus.jsonl` and `uv sync --extra hf`.
+- **Metrics:**
+  - **recall@k:** the share of relevant documents found in the top k documents.
+  - **MRR:** the mean of 1/rank of the first relevant document, or 0 when it isn't retrieved.
+- **Report:** `eval/reports/stage2_chunking.md`
+- **Results** (fill in from the report):
+
+  | chunker | recall@1 | recall@5 | recall@10 | MRR |
+  |---|---|---|---|---|
+  | fixed | | | | |
+  | recursive | | | | |
+  | semantic | | | | |
+
+- **Test:** `uv run pytest tests/eval/test_retrieval_metrics.py`
+- **Expected:** `4 passed`
+
+### Stage 2 exit criteria
+
+- [ ] `corpus.jsonl` built and all three chunk files written
+- [ ] `atlas eval retrieval` run, results table filled in, and `stage2_chunking.md` committed
+- [ ] Chunker chosen for Stage 3 (highest recall@5 / MRR)
+
+
 
 
 
