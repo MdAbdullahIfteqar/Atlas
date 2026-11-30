@@ -2009,6 +2009,32 @@ weak queries, generates and verifies a cited answer, and acts through tools with
 - **Test:** `uv run pytest tests/agents/test_router.py`
 - **Expected:** `4 passed`
 
+### Corrective RAG
+
+- **Loop** ([atlas/agents/nodes/retrieval.py](atlas/agents/nodes/retrieval.py)):
+
+  ```text
+  retrieve -> grade --(>= min_relevant relevant chunks)--> generate
+                 \--(too few, rewrites < max_rewrites)--> rewrite -> retrieve
+                 \--(too few, no rewrites left)---------> generate (likely "insufficient")
+  ```
+
+  - **retrieve:** uses the latest query (the question, then each rewrite) with the default
+    pipeline (hybrid + cross-encoder rerank).
+  - **grade:** marks each chunk relevant or not and drops the irrelevant ones.
+  - **rewrite:** asks the model (prompt `v007_rewrite`) for a more specific query with synonyms
+    and biomedical terms.
+- **Config keys** (`agent:` section of the config):
+  - `grade_threshold` (default `0.0`): the minimum cross-encoder score. ms-marco scores are logits,
+    and above 0 leans relevant.
+  - `grade_mode`: `score` (default) or `llm`, which asks the model `{"relevant": bool}` per chunk.
+  - `min_relevant` (default `2`).
+  - `max_rewrites` (default `2`), so the loop always ends.
+  - `k` (default from `retrieval.k`).
+- **Test:** `uv run pytest tests/agents/test_corrective_rag.py`
+- **Expected:** `4 passed`
+
+
 
 ## Stage 12 — Distributed deployment
 

@@ -7,13 +7,23 @@ from atlas.agents.state import AgentDeps
 from atlas.llm.fake import FakeLLM
 
 
+class EmptyRetriever:
+    def retrieve(self, query: str, k: int = 5) -> list:
+        return []
+
+
+def _deps(responses: list[Any]) -> AgentDeps:
+    """Scripted router; retrieval finds nothing and never rewrites (tests stop at routing)."""
+    return AgentDeps(FakeLLM(responses=responses), EmptyRetriever(), settings={"max_rewrites": 0})
+
+
 def _path(responses: list[Any], question: str = "Does metformin reduce cancer risk?") -> list:
     """Stream the graph and return the nodes visited, in order (one update per node)."""
-    graph = build_agent_graph(AgentDeps(llm=FakeLLM(responses=responses)))
+    graph = build_agent_graph(_deps(responses))
     visited: list[str] = []
     for update in graph.stream({"question": question}, stream_mode="updates"):
         visited += list(update)
-    return visited
+    return visited[:2]  # router and the node it chose
 
 
 def test_retrieve_route() -> None:
@@ -30,16 +40,16 @@ def test_tool_and_direct_routes() -> None:
 
 def test_invalid_router_output_falls_back() -> None:
     """Two invalid replies -> retrieve, with an error recorded."""
-    graph = build_agent_graph(AgentDeps(llm=FakeLLM(responses=["not json", '{"route": "fly"}'])))
+    graph = build_agent_graph(_deps(["not json", '{"route": "fly"}']))
     out = graph.invoke({"question": "q"})
-    assert out["route"] == "retrieve" and out["path"] == ["router", "retrieve"]
+    assert out["route"] == "retrieve" and out["path"][:2] == ["router", "retrieve"]
     assert out["errors"] and "router" in out["errors"][0]
 
 
 def test_every_node_reachable() -> None:
     """The compiled graph has all nodes, and each has an incoming edge."""
-    g = build_agent_graph(AgentDeps(llm=FakeLLM(responses=["{}"]))).get_graph()
+    g = build_agent_graph(_deps(["{}"])).get_graph()
     nodes = set(g.nodes) - {"__start__", "__end__"}
-    assert nodes == {"router", "direct_answer", "retrieve", "act"}
+    assert {"router", "direct_answer", "retrieve", "act", "grade", "rewrite", "generate"} <= nodes
     targets = {e.target for e in g.edges}
     assert nodes <= targets

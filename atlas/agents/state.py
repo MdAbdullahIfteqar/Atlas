@@ -2,19 +2,26 @@
 
 LangGraph merges each node's returned dict into the state. Fields with a reducer (Annotated
 with a function) are combined instead of replaced: messages use add_messages (append, or
-replace by id), path and errors are appended with operator.add.
+replace by id); path and errors are appended, and reset to [] when a turn starts (the input
+passes None), so a long thread doesn't accumulate them.
 """
 
 # Read type hints lazily, as in the other atlas modules.
 from __future__ import annotations
 
-import operator
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.graph.message import add_messages
 
-Route = Literal["direct", "retrieve", "tool"]
+Route = Literal["direct", "retrieve", "tool", "plan"]
+
+
+def append_or_reset(old: list[Any] | None, new: list[Any] | None) -> list[Any]:
+    """Reducer: None resets the list, anything else is appended."""
+    if new is None:
+        return []
+    return (old or []) + list(new)
 
 
 class AgentState(TypedDict, total=False):
@@ -31,8 +38,8 @@ class AgentState(TypedDict, total=False):
     verdict: dict[str, Any] | None  # {"passed": bool, "reasons": [...]}
     tool_steps: list[dict[str, Any]]  # tool calls made by the act node
     plan: list[str] | None  # sub-questions from the planner (Commit 75)
-    errors: Annotated[list[str], operator.add]  # problems we recovered from
-    path: Annotated[list[str], operator.add]  # node names visited, in order
+    errors: Annotated[list[str], append_or_reset]  # problems we recovered from
+    path: Annotated[list[str], append_or_reset]  # node names visited, in order
 
 
 @dataclass
