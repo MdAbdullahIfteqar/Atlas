@@ -732,6 +732,23 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/retrieve/test_hybrid.py`
 - **Expected:** `4 passed`
 
+### Reranking
+
+- **What it does:** two-stage retrieval. The first stage (dense, BM25 or hybrid) cheaply fetches
+  50 candidates; a cross-encoder then reads each (question, chunk) pair together, re-scores it,
+  and keeps the best 5. `RerankingRetriever(base, CrossEncoderReranker(), candidates=50,
+  top_n=5)` wraps any retriever. The first-stage score is kept in
+  `metadata["first_stage_score"]`.
+- **Model:** `cross-encoder/ms-marco-MiniLM-L-6-v2` (about 90 MB, trained on MS MARCO passage
+  ranking). Any sentence-transformers `CrossEncoder` id works. It needs `uv sync --extra hf`.
+- **Latency cost:** one cross-encoder forward pass per candidate, so 50 candidates add roughly
+  0.1â€“0.5 s per query on CPU and far less on GPU. Lower `candidates` to trade recall for speed.
+- **Test:**
+  - `uv run pytest tests/retrieve/test_rerank.py` stubs the model.
+  - `uv run pytest tests/retrieve/test_rerank.py -m slow` uses the real cross-encoder.
+- **Expected:** unit `1 passed, 1 deselected`; slow `1 passed, 1 deselected`.
+
+
 
 
 ## Stage 5 — Eval harness
