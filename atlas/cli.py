@@ -740,6 +740,26 @@ def finetune_export(
     typer.echo(json.dumps(meta, indent=2))
 
 
+# `atlas serve ...`: run exported models locally.
+serve_app = typer.Typer(help="Serving commands.", no_args_is_help=True)
+app.add_typer(serve_app, name="serve")
+
+
+@serve_app.command("ollama-create")
+def serve_ollama_create(
+    gguf: Annotated[Path, typer.Option(exists=True, dir_okay=False, help="Exported GGUF file.")],
+    name: Annotated[str, typer.Option(help="Ollama model name.")] = "atlas-lora",
+    base: Annotated[str, typer.Option(help="Ollama base model whose template to copy.")] = (
+        "llama3.2:3b"
+    ),
+) -> None:
+    """Write a Modelfile next to the GGUF and run `ollama create <name>`."""
+    from atlas.serve.ollama_model import create_model
+
+    modelfile = create_model(gguf, name, base)
+    typer.echo(f"created Ollama model {name} from {modelfile}; try: ollama run {name}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

@@ -1474,6 +1474,35 @@ skipped by default. Select them with `-m`:
 - **Expected:** unit `2 passed, 1 deselected`. Slow `1 passed`: the merged logits equal base +
   adapter within 1e-4.
 
+### Running the fine-tuned model locally
+
+- **What it does:** runs the exported GGUF in Ollama and llama.cpp, closing the loop with
+  Stage 1.
+  - `atlas serve ollama-create` writes a Modelfile next to the GGUF:
+    - `FROM` the file;
+    - the base model's chat `TEMPLATE` (from `ollama show <base> --template`, else the Llama 3
+      default);
+    - the v002 `SYSTEM` text;
+    - `PARAMETER temperature 0`, and the end-of-turn `stop` token.
+  - It then runs `ollama create`.
+- **Run:**
+
+  ```bash
+  uv run atlas serve ollama-create --gguf outputs/merged/atlas-lora/atlas-lora-q4_k_m.gguf --name atlas-lora
+  ollama run atlas-lora
+  llama-server -m outputs/merged/atlas-lora/atlas-lora-q4_k_m.gguf --port 8080   # or llama.cpp
+  ```
+
+- **Score it as V2-q4:** `make eval VARIANT=v2_ollama` (or `v2_llamacpp`, with llama-server
+  running). It uses the same closed-book harness and prompt as V2, so the gap is the cost of
+  quantizing the fine-tuned model to 4 bits.
+- **Test:**
+  - Unit: `uv run pytest tests/serve/test_ollama_model.py`
+  - With the model created in Ollama: `uv run pytest tests/serve/test_ollama_model.py -m integration`
+- **Expected:** unit `2 passed, 1 deselected`; integration `1 passed` (the answer has a
+  parseable decision).
+
+
 
 
 
