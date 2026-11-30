@@ -1572,6 +1572,34 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/structured/test_generate.py`
 - **Expected:** `5 passed`
 
+### Tool registry
+
+- **What it does:** `atlas.tools.registry.ToolRegistry` holds the tools the model may call. Each
+  is a `Tool(name, description, args_model, func, side_effect, timeout_s)` with a Pydantic
+  argument model. `openai_tools()` exports them in OpenAI function-calling format, and
+  `validate(name, raw_args)` checks the model's arguments before anything runs, raising
+  `ToolArgError` with a readable message.
+- **Built-in tools** (`atlas.tools.builtin.builtin_registry()`):
+
+  | tool | arguments | returns | side effect |
+  |---|---|---|---|
+  | `search_corpus` | `query: str`, `k: int = 5` (1–20) | chunks: id, first 500 chars, score | no |
+  | `get_document` | `doc_id: str` | the full abstract; unknown id → `ToolArgError("not found")` | no |
+  | `calculate` | `expression: str` | a float | no |
+  | `send_message` | `channel: str`, `text: str` (≤ 3,000) | wired to Slack MCP in Stage 10 | **yes** |
+
+- **Add a tool:** write a Pydantic args model and a function taking it, then
+  `registry.register(Tool(...))`. The description is what the model reads, so say what the tool
+  does and when to use it.
+- **side_effect:** the tool changes something outside Atlas (a post or an email), so the tool
+  loop asks an approval gate before running it.
+- **Safe calculator:** the expression is parsed into a syntax tree, and only numbers, `+ - * /
+  ** %`, parentheses and unary minus are evaluated. Names, calls, attributes and imports
+  (`__import__('os')`) are refused, never executed. Exponents are capped at 100.
+- **Test:** `uv run pytest tests/tools/test_tool_registry.py`
+- **Expected:** `11 passed` (the calculator cases are parametrized)
+
+
 
 ## Stage 10 — MCP
 
