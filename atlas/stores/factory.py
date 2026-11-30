@@ -3,7 +3,7 @@
     retrieval:
       store: {type: chroma, collection: atlas, persist_dir: data/chroma}
 
-Registered: faiss, chroma. Stage 4 adds pgvector, weaviate, milvus, pinecone.
+Registered: faiss, chroma, pgvector. Later commits add weaviate, milvus, pinecone.
 """
 
 # Read type hints lazily, as in the other atlas modules.
@@ -27,8 +27,18 @@ def _chroma(**kwargs: Any) -> VectorStore:
     return ChromaStore(**kwargs)
 
 
+def _pgvector(**kwargs: Any) -> VectorStore:
+    from atlas.stores.pgvector_store import PgVectorStore
+
+    return PgVectorStore(**kwargs)
+
+
 # Store type -> builder. Builders import their module lazily (each pulls in a database client).
-STORES: dict[str, Callable[..., VectorStore]] = {"faiss": _faiss, "chroma": _chroma}
+STORES: dict[str, Callable[..., VectorStore]] = {
+    "faiss": _faiss,
+    "chroma": _chroma,
+    "pgvector": _pgvector,
+}
 
 
 def get_store(cfg: Mapping[str, Any]) -> VectorStore:

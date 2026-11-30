@@ -16,6 +16,14 @@ from atlas.stores.base import VectorStore
 from atlas.stores.chroma_store import ChromaStore
 from atlas.stores.faiss_store import FaissStore
 
+
+def _pgvector(name: str) -> VectorStore:
+    """pgvector on the compose service (PGVECTOR_DSN overrides); a unique table per test."""
+    from atlas.stores.pgvector_store import PgVectorStore
+
+    return PgVectorStore(table=name.replace("-", "_"), dim=DIM)
+
+
 DIM = 5
 VECS = np.eye(DIM, dtype=np.float32)  # doc i's vector is the i-th unit vector
 CHUNKS = [
@@ -32,6 +40,7 @@ CHUNKS = [
 STORES = [
     pytest.param(lambda name: FaissStore(dim=DIM), id="faiss"),
     pytest.param(lambda name: ChromaStore(collection=name, in_memory=True), id="chroma"),
+    pytest.param(_pgvector, id="pgvector", marks=pytest.mark.integration),
 ]
 
 
@@ -43,6 +52,8 @@ def store(request: pytest.FixtureRequest) -> Iterator[VectorStore]:
     s.add(CHUNKS, VECS)
     yield s
     s.reset()  # teardown: leave nothing behind (matters for real databases)
+    if hasattr(s, "drop"):  # database stores also remove their per-test table/collection
+        s.drop()
 
 
 def test_count(store: VectorStore) -> None:

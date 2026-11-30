@@ -748,6 +748,30 @@ skipped by default. Select them with `-m`:
   - `uv run pytest tests/retrieve/test_rerank.py -m slow` uses the real cross-encoder.
 - **Expected:** unit `1 passed, 1 deselected`; slow `1 passed, 1 deselected`.
 
+### pgvector
+
+- **What it does:** `PgVectorStore` keeps chunks in a PostgreSQL table
+  `(chunk_id, doc_id, text, metadata jsonb, embedding vector(dim))` with an HNSW index on cosine
+  distance.
+  - Search orders by `embedding <=> query`, and score = 1 âˆ’ distance.
+  - `where={"year": 2014}` becomes `metadata->>'year' = '2014'`, so filtering happens inside
+    the database.
+- **Service:** `make up` now also starts `pgvector` (image `pgvector/pgvector:pg16`) on port
+  5433, with user, password and database all `atlas`. Data lives in the `atlas_pgvectordata`
+  volume.
+- **Config:**
+
+  ```yaml
+  retrieval:
+    store: {type: pgvector, dsn: "postgresql://atlas:atlas@localhost:5433/atlas", table: chunks, dim: 384}
+  ```
+
+  The DSN can also come from the `PGVECTOR_DSN` environment variable.
+- **Test:** `make up`, then `uv run pytest tests/stores -m integration -k pgvector`. Each test
+  uses its own table and drops it afterwards.
+- **Expected:** `4 passed`
+
+
 
 
 
