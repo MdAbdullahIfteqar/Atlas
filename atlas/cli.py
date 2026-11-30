@@ -182,6 +182,24 @@ def eval_closed_book(
     typer.echo(f"run_id: {mlflow.last_active_run().info.run_id}")  # the run that just ended
 
 
+# `atlas ingest ...`: corpus and chunking commands.
+ingest_app = typer.Typer(help="Corpus and chunking commands.", no_args_is_help=True)
+app.add_typer(ingest_app, name="ingest")
+
+
+@ingest_app.command("build-corpus")
+def ingest_build_corpus(
+    max_artificial: Annotated[
+        int, typer.Option(help="pqa_artificial abstracts added as distractors (0 = none).")
+    ] = 20000,
+) -> None:
+    """Build data/processed/corpus.jsonl from PubMedQA abstracts (deduplicated)."""
+    from atlas.ingest.corpus import build_corpus, load_corpus
+
+    path = build_corpus(max_artificial=max_artificial)
+    typer.echo(f"wrote {len(load_corpus())} documents to {path}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

@@ -419,6 +419,24 @@ skipped by default. Select them with `-m`:
 
 ## Stage 2 — Ingestion and chunking
 
+### Corpus
+
+- **What it does:** turns PubMedQA abstracts into the document corpus that retrieval indexes.
+  Each of the 1,000 test questions' own abstracts becomes one document (paragraphs joined by
+  blank lines), plus up to `--max-artificial` abstracts from `pqa_artificial` as distractors.
+  Identical texts are written once.
+- **Run:** `uv run atlas ingest build-corpus --max-artificial 20000`
+- **Output:**
+  - `data/processed/corpus.jsonl`: one `{doc_id, text, source_qid, split}` per line.
+  - `data/processed/qid_to_doc.json`: test question id â†’ its abstract's doc id, the answer key
+    for retrieval evaluation.
+  - Both are gitignored and rebuilt by the command.
+- **Size knob:** `--max-artificial` sets how many distractors are added. More makes retrieval
+  harder and indexing slower; 0 keeps only the 1,000 test abstracts.
+- **Test:** `uv run pytest tests/ingest/test_corpus.py`
+- **Expected:** `4 passed`
+
+
 ## Stage 3 — RAG v1
 
 ## Stage 4 — Hybrid search and vector DB bake-off
