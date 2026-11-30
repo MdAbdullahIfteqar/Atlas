@@ -812,7 +812,10 @@ def eval_stage9(
 mcp_app = typer.Typer(help="MCP servers and client.", no_args_is_help=True)
 app.add_typer(mcp_app, name="mcp")
 
-MCP_SERVERS = {"retrieval": "atlas.mcp_servers.retrieval_server"}
+MCP_SERVERS = {
+    "retrieval": "atlas.mcp_servers.retrieval_server",
+    "notes": "atlas.mcp_servers.notes_server",
+}
 
 
 @mcp_app.command("serve")

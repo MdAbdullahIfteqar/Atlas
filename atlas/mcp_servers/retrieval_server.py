@@ -21,6 +21,7 @@ from collections.abc import Callable
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 
 DEFAULT_CONFIG = "configs/default.yaml"
 GUARDRAILS = {"input": {"mode": "block"}, "output": {"citations": True, "dosing": True}}
@@ -81,7 +82,7 @@ def build_server(components: Components | None = None) -> MCPServer:
     def search(query: str, k: int = 5) -> list[dict[str, Any]]:
         """Search the corpus; returns the k best chunks with ids, scores and text."""
         if not 1 <= k <= 20:
-            raise ValueError("k must be between 1 and 20")
+            raise ToolError("k must be between 1 and 20")
         return [
             {"chunk_id": h.chunk_id, "doc_id": h.doc_id, "score": round(h.score, 4), "text": h.text}
             for h in parts.retriever.retrieve(query, k)
@@ -92,7 +93,7 @@ def build_server(components: Components | None = None) -> MCPServer:
         """Get one chunk by its id (as returned by search)."""
         chunk = parts.chunks.get(chunk_id)
         if chunk is None:
-            raise ValueError(f"chunk {chunk_id!r} not found")
+            raise ToolError(f"chunk {chunk_id!r} not found")
         return {"chunk_id": chunk_id, "doc_id": chunk["doc_id"], "text": chunk["text"]}
 
     @server.tool()
@@ -104,7 +105,7 @@ def build_server(components: Components | None = None) -> MCPServer:
     def document(doc_id: str) -> str:
         """The full abstract of a document."""
         if doc_id not in parts.docs:
-            raise ValueError(f"document {doc_id!r} not found")
+            raise ResourceError(f"document {doc_id!r} not found")
         return parts.docs[doc_id]
 
     @server.prompt()

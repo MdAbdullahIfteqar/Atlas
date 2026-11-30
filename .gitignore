@@ -37,3 +37,5 @@ outputs/
 data/chroma/
 # TruLens record store (atlas eval dashboard)
 data/trulens.sqlite
+# Notes MCP server database (atlas mcp serve notes)
+data/notes.db

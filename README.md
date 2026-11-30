@@ -1757,6 +1757,28 @@ skipped by default. Select them with `-m`:
   stub retrieval)
 - **Expected:** `5 passed`
 
+### atlas-notes server
+
+- **What it does:** an MCP server where agents (and you) save and read notes, such as answers,
+  summaries and their source chunks, so other agents can pick them up later.
+  - **Tools:**
+    - `save_note(title, body, tags=[], source_chunk_ids=[])` → `{id}`. A side effect (it
+      writes); the body is limited to 20,000 characters.
+    - `list_notes(tag=None, limit=20)`: newest first.
+    - `get_note(id)`: an unknown id is an MCP error, "not found".
+    - `search_notes(query)`: case-insensitive match on title and body.
+  - **Resource:** `note://{id}` (JSON).
+  - Expected failures are raised as the SDK's `ToolError` or `ResourceError`, so the client sees
+    the message. Any other exception reaches it only as "Error executing tool …".
+- **Storage:** SQLAlchemy. By default that's SQLite at `data/notes.db` (gitignored). Set
+  `NOTES_DB_URL` for Postgres, e.g. `postgresql+psycopg://atlas:atlas@localhost:5433/atlas` (the
+  pgvector service).
+- **Run:** `uv run atlas mcp serve notes` (add `--transport http --port 8766` for HTTP)
+- **Test:** `uv run pytest tests/mcp/test_notes_server.py` (in-memory session, SQLite in a temp
+  folder)
+- **Expected:** `5 passed`
+
+
 
 ## Stage 11 — LangGraph agent
 
