@@ -24,7 +24,10 @@ def fake_setup(tmp_path: Path, mlflow_store: str, monkeypatch: pytest.MonkeyPatc
     freeze_eval(read_jsonl(MINI), eval_dir=tmp_path / "eval")
     monkeypatch.setattr(pubmedqa, "EVAL_DIR", tmp_path / "eval")
     monkeypatch.setattr(factory, "get_llm", lambda cfg: FakeLLM(responses=["Answer: yes"]))
-    monkeypatch.chdir(tmp_path)  # reports land in tmp_path, not the repo
+    from atlas.eval import report
+
+    monkeypatch.setattr(report, "REPORT_DIR", tmp_path / "reports")  # keep reports out of the repo
+    monkeypatch.chdir(tmp_path)
     return mlflow_store
 
 
