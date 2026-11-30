@@ -33,3 +33,5 @@ models/
 # Training outputs and model weight files (often several GB)
 outputs/
 *.gguf
+# Local Chroma database (atlas.stores.chroma_store)
+data/chroma/

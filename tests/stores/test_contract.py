@@ -1,0 +1,67 @@
+"""Contract tests (Commit 22): every vector store must behave the same way.
+
+Each entry in STORES is a pytest.param holding a factory (called with a unique name per test,
+so runs never collide). Stores that need a service or a key carry a marker (integration,
+network, slow) so they're skipped by default. To add a store: implement VectorStore, then add
+one pytest.param here.
+"""
+
+import uuid
+from collections.abc import Callable, Iterator
+
+import numpy as np
+import pytest
+
+from atlas.stores.base import VectorStore
+from atlas.stores.chroma_store import ChromaStore
+from atlas.stores.faiss_store import FaissStore
+
+DIM = 5
+VECS = np.eye(DIM, dtype=np.float32)  # doc i's vector is the i-th unit vector
+CHUNKS = [
+    {
+        "chunk_id": f"doc{i}::0",
+        "doc_id": f"doc{i}",
+        "text": f"text {i}",
+        "metadata": {"year": 2010 + i},
+    }
+    for i in range(DIM)
+]
+
+# (factory(unique_name) -> store) per store type.
+STORES = [
+    pytest.param(lambda name: FaissStore(dim=DIM), id="faiss"),
+    pytest.param(lambda name: ChromaStore(collection=name, in_memory=True), id="chroma"),
+]
+
+
+@pytest.fixture(params=STORES)
+def store(request: pytest.FixtureRequest) -> Iterator[VectorStore]:
+    """A fresh store loaded with the 5 test chunks; emptied again afterwards."""
+    factory: Callable[[str], VectorStore] = request.param
+    s = factory(f"atlas-test-{uuid.uuid4().hex[:8]}")
+    s.add(CHUNKS, VECS)
+    yield s
+    s.reset()  # teardown: leave nothing behind (matters for real databases)
+
+
+def test_count(store: VectorStore) -> None:
+    """All five chunks are stored."""
+    assert store.count() == 5
+
+
+def test_nearest_is_itself(store: VectorStore) -> None:
+    """Searching with doc 2's vector returns doc 2 first."""
+    assert store.search(VECS[2], k=3)[0].chunk_id == "doc2::0"
+
+
+def test_metadata_filter(store: VectorStore) -> None:
+    """where={"year": 2014} keeps only doc 4, even when the query points at doc 0."""
+    hits = store.search(VECS[0], k=3, where={"year": 2014})
+    assert [h.chunk_id for h in hits] == ["doc4::0"]
+
+
+def test_reset_empties(store: VectorStore) -> None:
+    """reset() deletes everything."""
+    store.reset()
+    assert store.count() == 0

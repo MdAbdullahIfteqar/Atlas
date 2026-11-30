@@ -563,6 +563,35 @@ skipped by default. Select them with `-m`:
 
 ## Stage 3 — RAG v1
 
+### Vector store interface
+
+- **What it does:** every vector store implements `atlas.stores.base.VectorStore`, so retrieval
+  code never depends on which database holds the vectors. Two stores so far: `faiss` (in memory,
+  saved to files) and `chroma` (on disk in `data/chroma/`, or in memory).
+- **The four methods:**
+  - `add(chunks, embeddings)`: store chunks with their vectors.
+  - `search(query_vec, k, where=None) -> list[Hit]`: best first. `where={"year": 2014}` keeps
+    only chunks whose metadata matches. Chroma filters inside the database; FAISS filters after
+    searching.
+  - `count()`
+  - `reset()`: delete everything.
+- **Choose a store in YAML:** `atlas.stores.factory.get_store(cfg.retrieval["store"])` builds it:
+
+  ```yaml
+  retrieval:
+    store: {type: chroma, collection: atlas, persist_dir: data/chroma}
+  ```
+
+- **Add a new store:**
+  1. Implement the four methods in `atlas/stores/<name>_store.py` and register a builder in
+     `atlas/stores/factory.py`.
+  2. Add one `pytest.param(factory, id="<name>", marks=...)` to `STORES` in
+     `tests/stores/test_contract.py`.
+  3. Mark it `integration` if it needs Docker, or `network` if it needs an API key.
+- **Test:** `uv run pytest tests/stores/test_contract.py`
+- **Expected:** `8 passed` (4 tests Ã— 2 stores)
+
+
 ## Stage 4 — Hybrid search and vector DB bake-off
 
 ## Stage 5 — Eval harness

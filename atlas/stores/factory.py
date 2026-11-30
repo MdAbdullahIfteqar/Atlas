@@ -1,0 +1,40 @@
+"""Pick a vector store from config: store.type plus that store's own settings.
+
+    retrieval:
+      store: {type: chroma, collection: atlas, persist_dir: data/chroma}
+
+Registered: faiss, chroma. Stage 4 adds pgvector, weaviate, milvus, pinecone.
+"""
+
+# Read type hints lazily, as in the other atlas modules.
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from atlas.stores.base import VectorStore
+
+
+def _faiss(**kwargs: Any) -> VectorStore:
+    from atlas.stores.faiss_store import FaissStore
+
+    return FaissStore(**kwargs)
+
+
+def _chroma(**kwargs: Any) -> VectorStore:
+    from atlas.stores.chroma_store import ChromaStore
+
+    return ChromaStore(**kwargs)
+
+
+# Store type -> builder. Builders import their module lazily (each pulls in a database client).
+STORES: dict[str, Callable[..., VectorStore]] = {"faiss": _faiss, "chroma": _chroma}
+
+
+def get_store(cfg: Mapping[str, Any]) -> VectorStore:
+    """Build a store from {"type": name, **settings}; ValueError lists the known types."""
+    settings = dict(cfg)
+    kind = settings.pop("type", None)
+    if kind not in STORES:
+        raise ValueError(f"unknown store type {kind!r}; registered: {', '.join(sorted(STORES))}")
+    return STORES[kind](**settings)
