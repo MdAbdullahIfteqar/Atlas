@@ -977,6 +977,31 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/eval/test_suites_base.py tests/eval/test_rag_eval.py`
 - **Expected:** `6 passed` (3 new, plus the Stage 3 RAG eval tests still passing)
 
+### DeepEval
+
+- **What it does:** `DeepEvalSuite(judge_cfg, thresholds=...)` adds threshold-based LLM tests.
+  The judge is our own LLM backend (wrapped as a DeepEval model), so no OpenAI key is needed.
+  It reports each metric's mean and its pass rate (`deepeval/<metric>_pass_rate`).
+  - **hallucination:** the share of retrieved contexts the answer contradicts. Lower is better;
+    it passes at â‰¤ 0.3. It's skipped for closed-book rows.
+  - **answer_relevancy:** the share of the answer that addresses the question; passes at â‰¥ 0.7.
+  - **reasoning_rubric:** G-Eval with the rubric "uses evidence from the context, does not
+    invent facts, the final answer follows from the reasoning"; passes at â‰¥ 0.6.
+- **Thresholds:** `THRESHOLDS` in `atlas/eval/suites/deepeval_suite.py`, or per run with
+  `DeepEvalSuite(..., thresholds={"answer_relevancy": 0.8})`.
+- **Quality tests:** `uv run pytest tests/quality -m slow` runs the RAG pipeline
+  (`configs/rag.yaml`, or `ATLAS_QUALITY_CONFIG`) on the 10 golden questions in
+  `eval/golden/quality_set.jsonl` and calls DeepEval's `assert_test`. The golden file stores
+  only qids and expected decisions; question text comes from the frozen split at runtime.
+- **Expected:** one pass/fail line per question id. Failures show DeepEval's reason, e.g.
+  `test_answer_quality[21645374] FAILED ... reasoning_rubric (score 0.4, threshold 0.6)`.
+- **Version note:** deepeval is held at 2.9.x, because 3.x and later cap `click<8.4`, which
+  conflicts with transformers 5. `sentry-sdk` is constrained to 2.x so deepeval imports
+  cleanly. Telemetry is opted out (`DEEPEVAL_TELEMETRY_OPT_OUT=YES`).
+- **Test (unit):** `uv run pytest tests/eval/test_deepeval_suite.py`
+- **Expected:** `3 passed`
+
+
 
 ## Stage 6 — LoRA
 

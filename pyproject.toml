@@ -12,7 +12,8 @@ requires-python = ">=3.11"          # .python-version pins 3.11 for development
 # Runtime dependencies: needed by code inside atlas/.
 dependencies = [
     "chromadb>=1.5.9",               # persistent vector store (Stage 3)
-    "datasets>=5.2.0",              # downloads Hugging Face datasets (PubMedQA, atlas/data/)
+    "datasets>=5.2.0",            # downloads Hugging Face datasets (PubMedQA, atlas/data/)
+    "deepeval>=2.9.3",              # LLM quality metrics (3.x+ pins click<8.4, clashing with transformers 5)
     "faiss-cpu>=1.16.0",              # in-process vector index (flat / HNSW / IVF)
     "httpx>=0.28.1",                # HTTP client for model servers (Ollama, llama.cpp, vLLM)
     "langchain-core>=1.8.5",         # LCEL pipelines for the RAG chain (Stage 3)
@@ -86,3 +87,8 @@ target-version = "py311"            # lets ruff suggest Python 3.11 syntax
 # E = pycodestyle errors, F = pyflakes (unused/undefined names), I = import sorting,
 # UP = upgrade to modern syntax, B = bugbear (likely bugs)
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.uv]
+# deepeval 2.9 (the newest that fits transformers 5) calls sentry_sdk.init with an option that
+# sentry-sdk 3 removed, so importing deepeval crashes; keep sentry-sdk on 2.x.
+constraint-dependencies = ["sentry-sdk<3"]

@@ -1,8 +1,13 @@
 """Shared pytest fixtures. pytest loads this file automatically for every test under tests/."""
 
+import os
 from pathlib import Path
 
 import pytest
+
+# DeepEval 2.9's telemetry (sentry) crashes on import with sentry-sdk 3.x; opting out of
+# telemetry skips that code path, and keeps test runs from sending usage data.
+os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
 
 
 @pytest.fixture
