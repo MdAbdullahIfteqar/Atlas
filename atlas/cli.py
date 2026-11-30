@@ -678,6 +678,27 @@ def report_qlora() -> None:
     typer.echo(write_qlora_report())
 
 
+@eval_app.command("all")
+def eval_all(
+    variants: Annotated[str, typer.Option(help="Comma-separated variant files.")] = (
+        "v0,v1,v2,v3,v4,v5"
+    ),
+    limit: Annotated[int | None, typer.Option(help="Only the first N questions.")] = None,
+    seeds: Annotated[str, typer.Option(help="Comma-separated seeds.")] = "0,1,2",
+    skip_existing: Annotated[
+        bool, typer.Option(help="Skip variants already run with the same seeds/limit/commit.")
+    ] = False,
+) -> None:
+    """Run every variant with identical seeds and limit, then print the comparison table."""
+    from atlas.eval.report import compare_variants
+    from atlas.eval.run_all import run_all
+
+    names = [v.strip() for v in variants.split(",") if v.strip()]
+    seed_list = [int(s) for s in seeds.split(",") if s.strip()]
+    tags = run_all(names, limit=limit, seeds=seed_list, skip_existing=skip_existing)
+    typer.echo(compare_variants(tags).read_text(encoding="utf-8"))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

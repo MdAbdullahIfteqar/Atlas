@@ -8,7 +8,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 CONFIG ?= configs/hello.yaml
 
 # These targets are commands, not files, so make always runs them.
-.PHONY: install lint test test-all run eval eval-compare up down logs
+.PHONY: install lint test test-all run eval eval-compare eval-all up down logs
 
 install: ## Create .venv and install every dependency from uv.lock
 	uv sync
@@ -31,6 +31,9 @@ VARIANTS ?= V0,V1
 
 eval: ## Evaluate configs/variants/$(VARIANT).yaml (add LIMIT=N for a quick run)
 	uv run atlas eval variant --variant $(VARIANT) $(if $(LIMIT),--limit $(LIMIT),)
+
+eval-all: ## Every variant (V0-V5) with the same seeds/limit, then the comparison table
+	uv run atlas eval all --skip-existing $(if $(LIMIT),--limit $(LIMIT),)
 
 eval-compare: ## Comparison table of the latest run per variant -> eval/reports/comparison.md
 	uv run atlas eval compare --variants $(VARIANTS)

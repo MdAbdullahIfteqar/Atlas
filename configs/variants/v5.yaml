@@ -1,0 +1,27 @@
+# V5: the QLoRA adapter + RAG, with the base model loaded in 4-bit as QLoRA trained it.
+# Identical to V4 except the adapter and the quant block.
+# Run: make eval VARIANT=v5   (needs a CUDA GPU and models:/atlas-qlora@champion)
+variant: V5
+experiment_name: variants
+llm:
+  backend: transformers
+  model: "${FT_BASE_MODEL:-meta-llama/Llama-3.2-3B-Instruct}"
+  adapter: models:/atlas-qlora@champion
+  quant: {type: nf4, double_quant: true, compute_dtype: bf16}
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v003_rag             # answer from the context only, cite chunk ids
+rag:
+  enabled: true
+retrieval:
+  from: configs/default.yaml    # use that config's retrieval block (store, mode, rerank, k)
+eval:
+  suites: [accuracy, ragas, deepeval, trulens]
+  seeds: [0, 1, 2]
+  limit: null
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

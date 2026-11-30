@@ -1399,6 +1399,30 @@ skipped by default. Select them with `-m`:
 
 ## Stage 8 — Comparison and serving
 
+### Running all variants
+
+- **What it does:** `atlas eval all` evaluates every variant with one harness, the same seeds and
+  the same limit, then prints the comparison table.
+
+  | variant | model | retrieval | question it answers |
+  |---|---|---|---|
+  | V0 | base | none | How good is the base model on its own? |
+  | V1 | base | hybrid + rerank | How much does RAG add? |
+  | V2 | base + LoRA | none | How much does fine-tuning add? |
+  | V3 | 4-bit base + QLoRA | none | What does 4-bit training cost in quality? |
+  | V4 | base + LoRA | hybrid + rerank | Do fine-tuning and RAG add up? |
+  | V5 | 4-bit base + QLoRA | hybrid + rerank | Is the cheaper combination good enough? |
+
+- **Run:** `make eval-all LIMIT=300` first, then `make eval-all`. That's `uv run atlas eval all
+  --variants v0,v1,v2,v3,v4,v5 --seeds 0,1,2 --skip-existing`; expect hours on a GPU.
+- **Skip logic:** every run is tagged `eval_signature`, a hash of the seeds, the limit and the
+  frozen test manifest's sha256. With `--skip-existing`, a variant that already has a finished
+  run with the same signature at the current git commit is skipped, so an interrupted run-all
+  resumes where it stopped.
+- **Test:** `uv run pytest tests/eval/test_eval_all.py` (run_variant replaced by a recorder)
+- **Expected:** `4 passed`
+
+
 ## Stage 9 — Tools and guardrails
 
 ## Stage 10 — MCP

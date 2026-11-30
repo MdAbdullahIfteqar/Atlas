@@ -139,6 +139,7 @@ def run_variant(
     report_dir: Path | None = None,
     answer_fn_factory: Callable[[AtlasConfig, int], AnswerFn] = make_answer_fn,
     extra_params: dict[str, Any] | None = None,
+    tags: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Evaluate one variant over seeds with every suite; returns {metric: (mean, std), ...}."""
     variant = variant or cfg.experiment_name
@@ -148,7 +149,7 @@ def run_variant(
     name = variant.lower()
 
     with start_run(cfg, run_name=f"{variant}-eval") as run:
-        mlflow.set_tags({"variant": variant, "stage": stage})
+        mlflow.set_tags({"variant": variant, "stage": stage, **(tags or {})})
         if extra_params:
             mlflow.log_params(extra_params)
         per_seed = []
