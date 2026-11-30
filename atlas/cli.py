@@ -13,6 +13,7 @@ pyproject.toml registers this module's `app` as the console script "atlas", so a
 # Read type hints lazily: allows `list[str] | None` everywhere.
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -29,6 +30,12 @@ app = typer.Typer(help="Atlas experiments.", no_args_is_help=True)
 @app.callback()
 def main() -> None:
     """Atlas experiments."""
+    # Windows consoles and redirected output often use a legacy code page (cp1252) that can't
+    # encode emoji, and MLflow prints one when a run ends ("🏃 View run ..."). errors="replace"
+    # writes "?" for such characters instead of crashing after the work is done.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):  # real text streams; test runners may swap them
+            stream.reconfigure(errors="replace")
     # With only one command, Typer would make `atlas` itself that command (no "run" word).
     # Declaring a callback keeps `atlas run ...` as a subcommand, so more can be added later.
 
