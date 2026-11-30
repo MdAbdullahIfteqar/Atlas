@@ -1230,6 +1230,39 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/finetune/test_registry.py` (a temporary MLflow file store)
 - **Expected:** `4 passed`
 
+### V2 evaluation
+
+- **What it does:** scores the champion LoRA adapter closed-book on the frozen test set with the
+  same harness as V0. [configs/variants/v2.yaml](configs/variants/v2.yaml) is V0 plus
+  `llm.adapter: models:/atlas-lora@champion`.
+  - It runs on the Transformers backend, which can load adapters (vLLM multi-LoRA comes in
+    Stage 8).
+  - Suites: accuracy, DeepEval answer relevancy and reasoning rubric, and RAGAS answer
+    relevancy. There are no context metrics, since V2 is closed-book.
+- **Run:** `make eval VARIANT=v2` (`uv sync --extra hf`, a GPU and a registered champion). The
+  run logs `adapter`, `adapter_version`, `lora_r`, `lora_target_modules` and `trainable_pct` as
+  MLflow params.
+- **Same as V0 except the adapter:** prompt, temperature, max tokens and seeds are identical. The
+  model is the same base model under its Hugging Face name.
+  - For a clean comparison, also run V0 on the same backend:
+    `make eval VARIANT=v0` with `--set llm.backend=transformers
+    --set llm.model=meta-llama/Llama-3.2-3B-Instruct`.
+  - Otherwise the Q4 quantization of the Ollama build is part of the difference.
+- **Leakage guard:** before evaluating, the adapter's `atlas_meta.json` must name the SFT data
+  manifest it was trained on. That manifest must say `leakage_checked` and its sha256 must
+  match `data/processed/sft_manifest.json`; otherwise the eval exits 1 with "leakage check".
+- **Results** (fill in from `make eval-compare VARIANTS=V0,V1,V2`):
+
+  | variant | accuracy | macro-F1 | faithfulness | answer relevancy | context precision | context recall |
+  |---|---|---|---|---|---|---|
+  | V0 | 0.535 | 0.362 | â€“ | | â€“ | â€“ |
+  | V1 | | | | | | |
+  | V2 | | | â€“ | | â€“ | â€“ |
+
+- **Test:** `uv run pytest tests/eval/test_v2_variant.py`
+- **Expected:** `3 passed`
+
+
 
 
 

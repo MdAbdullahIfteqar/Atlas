@@ -75,3 +75,55 @@ def check_against(
         if ref is not None and abs(mean - ref) > tolerance:
             problems.append(f"{name}: {mean:.4f} vs reference {ref:.4f} (|diff| > {tolerance})")
     return problems
+
+
+def _adapter_version(ref: str) -> str:
+    """Registry version behind a models:/ reference ("local" for a plain folder)."""
+    if not ref.startswith("models:/"):
+        return "local"
+    from mlflow.tracking import MlflowClient
+
+    name, _, rest = ref.removeprefix("models:/").partition("@")
+    if rest:  # models:/name@alias
+        return str(MlflowClient().get_model_version_by_alias(name, rest).version)
+    return ref.rsplit("/", 1)[-1]  # models:/name/3
+
+
+def adapter_params(cfg: AtlasConfig, manifest_path: Path | None = None) -> dict[str, Any]:
+    """MLflow params describing cfg's adapter, after checking it was trained on clean data.
+
+    The guard: the adapter's atlas_meta.json must name the data manifest it was trained on,
+    that manifest must say leakage_checked, and its sha256 must match. Otherwise evaluating
+    would risk scoring a model that saw test questions, so this raises.
+    """
+    import json
+
+    from atlas.finetune import data as ft_data
+    from atlas.finetune.registry import resolve_adapter
+
+    ref = cfg.llm.adapter
+    if not ref:
+        return {}
+    meta = json.loads((Path(resolve_adapter(ref)) / "atlas_meta.json").read_text(encoding="utf-8"))
+    manifest_path = manifest_path or ft_data.PROCESSED_DIR / "sft_manifest.json"
+    manifest = (
+        json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    )
+    if not (
+        meta.get("leakage_checked")
+        and manifest.get("leakage_checked")
+        and meta.get("data_manifest_sha256")
+        and meta["data_manifest_sha256"] == manifest.get("sha256")
+    ):
+        raise RuntimeError(
+            f"adapter {ref} failed the leakage check: its training data manifest sha "
+            f"{meta.get('data_manifest_sha256')} doesn't match a leakage-checked manifest "
+            f"({manifest_path}); rebuild the data with `atlas finetune build-data` and retrain"
+        )
+    return {
+        "adapter": ref,
+        "adapter_version": _adapter_version(ref),
+        "lora_r": meta.get("lora", {}).get("r"),
+        "lora_target_modules": ",".join(meta.get("lora", {}).get("target_modules", [])),
+        "trainable_pct": meta.get("trainable_pct"),
+    }

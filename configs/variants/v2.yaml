@@ -1,0 +1,28 @@
+# V2: the base model + the champion LoRA adapter, closed-book. Same prompt, generation settings
+# and seeds as V0, so any difference comes from the adapter. The Transformers backend is used
+# because it loads LoRA adapters (vLLM multi-LoRA serving comes in Stage 8); the model is the
+# same base model Ollama serves for V0, under its Hugging Face name.
+# Run: make eval VARIANT=v2   (needs `uv sync --extra hf`, a GPU and a registered champion)
+variant: V2
+experiment_name: variants
+llm:
+  backend: transformers
+  model: "${FT_BASE_MODEL:-meta-llama/Llama-3.2-3B-Instruct}"
+  adapter: models:/atlas-lora@champion
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v002_closed_book
+rag:
+  enabled: false
+eval:
+  suites: [accuracy, deepeval, ragas]
+  deepeval_metrics: [answer_relevancy, reasoning_rubric]   # no hallucination: no contexts
+  ragas_metrics: [answer_relevancy]                        # no context metrics: closed-book
+  seeds: [0, 1, 2]
+  limit: null
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

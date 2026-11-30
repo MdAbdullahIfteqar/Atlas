@@ -496,7 +496,7 @@ def eval_variant(
 ) -> None:
     """Evaluate a registered variant (its suites and seeds); optionally check reproducibility."""
     from atlas.eval.report import run_variant
-    from atlas.eval.variants import build_suites, load_variant
+    from atlas.eval.variants import adapter_params, build_suites, load_variant
     from atlas.eval.variants import check_against as check
 
     cfg = load_variant(variant, overrides)
@@ -504,8 +504,14 @@ def eval_variant(
     seed_list = [int(s) for s in seeds.split(",")] if seeds else cfg.eval.get("seeds", [0])
     if limit is None:
         limit = cfg.eval.get("limit")
+    try:
+        params = adapter_params(cfg)  # {} without an adapter; raises if it fails the leak guard
+    except RuntimeError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
     out = run_variant(cfg, build_suites(cfg, names), limit=limit, seeds=seed_list,
-                      variant=cfg.variant or variant.upper(), workers=workers)  # fmt: skip
+                      variant=cfg.variant or variant.upper(), workers=workers,
+                      extra_params=params)  # fmt: skip
     for name, (mean, std) in out["metrics"].items():
         typer.echo(f"{name}: {mean:.4f} Â± {std:.4f}")
     typer.echo(f"run_id: {out['run_id']}")
