@@ -3,7 +3,7 @@
     retrieval:
       store: {type: chroma, collection: atlas, persist_dir: data/chroma}
 
-Registered: faiss, chroma, pgvector, weaviate, milvus. A later commit adds pinecone.
+Registered: faiss, chroma, pgvector, weaviate, milvus, pinecone.
 """
 
 # Read type hints lazily, as in the other atlas modules.
@@ -45,6 +45,12 @@ def _milvus(**kwargs: Any) -> VectorStore:
     return MilvusStore(**kwargs)
 
 
+def _pinecone(**kwargs: Any) -> VectorStore:
+    from atlas.stores.pinecone_store import PineconeStore
+
+    return PineconeStore(**kwargs)
+
+
 # Store type -> builder. Builders import their module lazily (each pulls in a database client).
 STORES: dict[str, Callable[..., VectorStore]] = {
     "faiss": _faiss,
@@ -52,6 +58,7 @@ STORES: dict[str, Callable[..., VectorStore]] = {
     "pgvector": _pgvector,
     "weaviate": _weaviate,
     "milvus": _milvus,
+    "pinecone": _pinecone,
 }
 
 

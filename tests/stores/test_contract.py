@@ -6,6 +6,7 @@ network, slow) so they're skipped by default. To add a store: implement VectorSt
 one pytest.param here.
 """
 
+import os
 import sys
 import uuid
 from collections.abc import Callable, Iterator
@@ -50,6 +51,13 @@ def _milvus_lite(name: str) -> VectorStore:
     return MilvusStore(uri=str(path), collection=name.replace("-", "_"), dim=DIM)
 
 
+def _pinecone(name: str) -> VectorStore:
+    """Pinecone (needs PINECONE_API_KEY): index "atlas-test", a namespace per test."""
+    from atlas.stores.pinecone_store import PineconeStore
+
+    return PineconeStore(index_name="atlas-test", namespace=f"test-{name}", dim=DIM)
+
+
 DIM = 5
 VECS = np.eye(DIM, dtype=np.float32)  # doc i's vector is the i-th unit vector
 CHUNKS = [
@@ -77,6 +85,16 @@ STORES = [
             pytest.mark.skipif(sys.platform == "win32", reason="Milvus Lite has no Windows build"),
         ],
     ),
+    pytest.param(
+        _pinecone,
+        id="pinecone",
+        marks=[
+            pytest.mark.network,
+            pytest.mark.skipif(
+                not os.environ.get("PINECONE_API_KEY"), reason="no PINECONE_API_KEY"
+            ),
+        ],
+    ),
 ]
 
 
@@ -86,6 +104,8 @@ def store(request: pytest.FixtureRequest) -> Iterator[VectorStore]:
     factory: Callable[[str], VectorStore] = request.param
     s = factory(f"atlas-test-{uuid.uuid4().hex[:8]}")
     s.add(CHUNKS, VECS)
+    if hasattr(s, "wait_for_count"):  # eventually consistent stores (Pinecone): wait for writes
+        s.wait_for_count(len(CHUNKS))
     yield s
     s.reset()  # teardown: leave nothing behind (matters for real databases)
     if hasattr(s, "drop"):  # database stores also remove their per-test table/collection

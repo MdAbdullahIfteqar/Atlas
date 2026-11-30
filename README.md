@@ -815,6 +815,32 @@ skipped by default. Select them with `-m`:
   - Standalone: start the profile, then `uv run pytest tests/stores -m integration -k milvus`
 - **Expected:** standalone `4 passed`; Lite `4 passed` on Linux/macOS (skipped on Windows).
 
+### Pinecone
+
+- **What it does:** `PineconeStore` uses a fully managed serverless index (cosine) to compare
+  against the self-hosted stores.
+  - Chunks go into a namespace, upserted 100 at a time. The text is truncated to stay under
+    Pinecone's 40 KB metadata limit.
+  - `where` becomes `{"key": {"$eq": value}}`.
+  - `reset()` deletes the namespace.
+- **Account and key:**
+  1. Sign up at https://www.pinecone.io.
+  2. Create an API key.
+  3. Put it in `.env` as `PINECONE_API_KEY=...`, or export it in your shell.
+  4. The `atlas` index (or `atlas-test` for the tests) is created on first use in
+     `aws/us-east-1`.
+  - The free Starter plan covers this project's sizes; check its current limits on Pinecone's
+    pricing page.
+- **Config:** `retrieval.store: {type: pinecone, index_name: atlas, namespace: pubmed, dim: 384}`
+- **Test:** `uv run pytest tests/stores -m network -k pinecone`. Each test uses its own
+  `test-â€¦` namespace and deletes it afterwards. Writes are eventually consistent, so the fixture
+  polls `count()` (for up to 30 s) before searching.
+- **Expected:** with a key `4 passed`; without one `4 skipped`.
+- **Cost caution:** usage is billed per read, write and stored vector. Delete namespaces and
+  indexes you no longer need (the console's Indexes page, or `Pinecone().delete_index(name)`).
+  An interrupted test run can leave a `test-â€¦` namespace behind in `atlas-test`.
+
+
 
 
 

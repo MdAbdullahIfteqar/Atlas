@@ -22,6 +22,7 @@ dependencies = [
     "mlflow>=3.18.0",               # experiment tracking client; same version as the server image
     "numpy>=2.4.6",                  # vectors: embeddings and vector-store inputs
     "pgvector>=0.5.1",               # pgvector type adapter for psycopg
+    "pinecone>=10.3.0",               # managed vector database SDK (Stage 4)
     "psycopg[binary]>=3.3.9",        # PostgreSQL driver (pgvector store)
     "pydantic>=2.14.4",             # typed config models with validation (atlas/config.py)
     "pymilvus>=3.0.4",               # Milvus client (standalone server or Milvus Lite)
