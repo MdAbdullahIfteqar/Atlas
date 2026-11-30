@@ -1290,6 +1290,34 @@ skipped by default. Select them with `-m`:
 
 ## Stage 7 — QLoRA
 
+### 4-bit loading
+
+- **What it does:** `atlas.finetune.quant.load_4bit_model(base_model, quant)` loads the base model
+  in 4 bits with BitsAndBytes on the GPU(s) and prepares it for k-bit training (peft
+  `prepare_model_for_kbit_training`).
+  - **NF4:** 4-bit "normal float" levels spaced for normally distributed weights, so it loses
+    less than plain 4-bit integers.
+  - **Double quantization:** the per-block scale constants are quantized too, saving about 0.4
+    bits per weight more.
+  - Matrix multiplies still run in `compute_dtype` (bf16).
+- **Config block:**
+
+  ```yaml
+  quant:
+    type: nf4 # nf4 | fp4
+    double_quant: true
+    compute_dtype: bf16 # bf16 | fp16 | fp32
+  ```
+
+- **Requirement:** a CUDA GPU. Without one, the loader stops with "QLoRA needs a CUDA GPU;
+  BitsAndBytes 4-bit is not supported here". `bitsandbytes` is in the `hf` extra.
+- **Test:**
+  - Unit: `uv run pytest tests/finetune/test_quant.py`
+  - GPU: `uv run pytest tests/finetune/test_quant.py -m gpu` loads `facebook/opt-125m` in 4-bit.
+- **Expected:** unit `3 passed, 1 deselected`. On GPU, `1 passed`: the 4-bit model is under 40%
+  of its bf16 size and still generates.
+
+
 ## Stage 8 — Comparison and serving
 
 ## Stage 9 — Tools and guardrails

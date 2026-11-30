@@ -46,6 +46,7 @@ atlas = "atlas.cli:app"
 [project.optional-dependencies]
 hf = [
     "accelerate>=1.16.0",           # device_map="auto": places model layers on GPU/CPU
+    "bitsandbytes>=0.50.2",           # 4-bit NF4 loading for QLoRA (Stage 7, CUDA only)
     "llama-index-embeddings-huggingface>=0.9.0",  # local embeddings, sentence-transformers
     "peft>=0.22.0",                   # LoRA adapters (Stage 6)
     "sentence-transformers>=6.3.0",    # embedding models (atlas/embed/st.py)
