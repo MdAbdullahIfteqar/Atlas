@@ -81,4 +81,4 @@ def test_failed_call_counts_as_wrong(
     metrics = run_closed_book(cfg, eval_dir=eval_dir, report_dir=tmp_path / "reports")
     assert metrics["unparsed_rate"] == pytest.approx(1 / 5)
     preds = read_jsonl(tmp_path / "reports" / "v0_predictions.jsonl")
-    assert preds[0]["text"].startswith("ERROR:")
+    assert preds[0]["answer"].startswith("ERROR:")

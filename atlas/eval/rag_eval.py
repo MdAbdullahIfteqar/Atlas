@@ -16,6 +16,7 @@ The RAGAS metrics need a judge LLM (config eval.judge) and an embedding model (e
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,9 +25,10 @@ from typing import Any
 import mlflow
 from langchain_core.embeddings import Embeddings
 
-from atlas.config import AtlasConfig, LLMConfig
+from atlas.config import AtlasConfig
 from atlas.data.pubmedqa import load_eval
-from atlas.eval.closed_book import score
+from atlas.eval.suites.base import AccuracySuite, EvalRow, strip_prefixes
+from atlas.eval.suites.ragas_suite import DEFAULT_EMBED, RagasSuite, ragas_records
 from atlas.jsonl import write_jsonl
 from atlas.tracking import log_artifact, log_metrics, start_run
 
@@ -34,24 +36,26 @@ REPORT_DIR = Path(__file__).resolve().parents[2] / "eval" / "reports"
 RAGAS_METRICS = ("faithfulness", "answer_relevancy", "context_precision", "context_recall")
 
 
-def ragas_records(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Our prediction rows -> RAGAS single-turn records (field names of ragas 0.4)."""
-    return [
-        {
-            "user_input": r["question"],
-            "response": r["text"],
-            "retrieved_contexts": [c["text"] for c in r["contexts"]],  # must be a list of str
-            "reference": r["reference"],  # the gold long answer
-        }
-        for r in rows
-    ]
+def _as_row(r: Any) -> EvalRow:
+    """Accept EvalRows or the older prediction dicts ({question, text, reference, contexts})."""
+    if isinstance(r, EvalRow):
+        return r
+    return EvalRow(
+        qid=str(r.get("id", "")),
+        question=r["question"],
+        answer=r["text"],
+        decision=r.get("pred"),
+        gold_decision=r.get("gold", ""),
+        gold_answer=r["reference"],
+        contexts=[c["text"] if isinstance(c, dict) else c for c in r["contexts"]],
+    )
 
 
-def build_ragas_dataset(rows: Sequence[dict[str, Any]]) -> Any:
-    """A ragas EvaluationDataset built from prediction rows."""
+def build_ragas_dataset(rows: Sequence[Any]) -> Any:
+    """A ragas EvaluationDataset built from EvalRows (or legacy prediction dicts)."""
     from ragas import EvaluationDataset  # lazy: CLAUDE.md rule for heavy libraries
 
-    return EvaluationDataset.from_list(ragas_records(rows))
+    return EvaluationDataset.from_list(ragas_records([_as_row(r) for r in rows]))
 
 
 class AtlasLCEmbeddings(Embeddings):
@@ -71,30 +75,10 @@ class AtlasLCEmbeddings(Embeddings):
         return self._embedder.encode_query(text).tolist()
 
 
-def compute_ragas(dataset: Any, eval_cfg: dict[str, Any]) -> dict[str, float]:
-    """Run the four RAGAS metrics with the judge from eval_cfg; returns their means."""
-    from ragas import evaluate
-    from ragas.embeddings import LangchainEmbeddingsWrapper
-    from ragas.llms import LangchainLLMWrapper
-    from ragas.metrics import answer_relevancy, context_precision, context_recall, faithfulness
-
-    from atlas.llm.factory import get_llm
-    from atlas.rag.adapters import AtlasChatModel
-
-    judge = get_llm(LLMConfig(**eval_cfg["judge"]))  # any backend: ollama, vllm, ...
-    embeddings = AtlasLCEmbeddings(
-        eval_cfg.get("embed_model", "sentence-transformers/all-MiniLM-L6-v2")
-    )
-    result = evaluate(
-        dataset,
-        metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
-        llm=LangchainLLMWrapper(AtlasChatModel(llm=judge)),
-        embeddings=LangchainEmbeddingsWrapper(embeddings),
-        show_progress=True,
-    )
-    frame = result.to_pandas()
-    # A metric can be NaN for a sample the judge couldn't score; average the rest.
-    return {m: float(frame[m].mean(skipna=True)) for m in RAGAS_METRICS if m in frame}
+def compute_ragas(rows: Sequence[EvalRow], eval_cfg: dict[str, Any]) -> dict[str, float]:
+    """The four RAGAS metrics (plain names) via RagasSuite with the judge from eval_cfg."""
+    suite = RagasSuite(eval_cfg["judge"], embed_model=eval_cfg.get("embed_model", DEFAULT_EMBED))
+    return strip_prefixes(suite.evaluate(rows))
 
 
 def _fmt(value: float | None) -> str:
@@ -141,45 +125,41 @@ def run_rag_eval(
 
         rag_fn = build_rag(cfg)
 
-    def ask(row: dict[str, Any]) -> dict[str, Any]:
-        """One question -> one prediction row (a failed call counts as unparsed, not skipped)."""
+    def ask(row: dict[str, Any]) -> EvalRow:
+        """One question -> one EvalRow (a failed call counts as unparsed, never skipped)."""
         base = {
-            "id": row["id"],
+            "qid": str(row["id"]),
             "question": row["question"],
-            "gold": row["final_decision"],
-            "reference": row["long_answer"],
+            "gold_decision": row["final_decision"],
+            "gold_answer": row["long_answer"],
         }
+        start = time.perf_counter()
         try:
             ans = rag_fn(row["question"])
         except Exception as exc:
-            return {
-                **base,
-                "pred": None,
-                "text": f"ERROR: {exc!r}",
-                "contexts": [],
-                "cited_ids": [],
-            }
-        return {
+            return EvalRow(**base, answer=f"ERROR: {exc!r}", decision=None)
+        return EvalRow(
             **base,
-            "pred": ans.decision,  # None when unparseable -> counted as wrong by score()
-            "text": ans.answer_text,
-            "contexts": ans.contexts,
-            "cited_ids": ans.cited_ids,
-        }
+            answer=ans.answer_text,
+            decision=ans.decision,  # None when unparseable -> counted as wrong
+            contexts=[c["text"] for c in ans.contexts],
+            cited_ids=list(ans.cited_ids),
+            latency_s=time.perf_counter() - start,
+        )
 
     with start_run(cfg, run_name=f"{variant}-rag"):
         with ThreadPoolExecutor(max_workers=workers) as pool:
             preds = list(pool.map(ask, rows))
-        metrics = score([p["pred"] for p in preds], [p["gold"] for p in preds])
+        metrics = strip_prefixes(AccuracySuite().evaluate(preds))
         metrics["n_questions"] = float(len(preds))
         if cfg.eval.get("judge"):
-            metrics.update(compute_ragas(build_ragas_dataset(preds), cfg.eval))
+            metrics.update(compute_ragas(preds, cfg.eval))
         mlflow.set_tag("variant", variant)
         log_metrics(metrics)
 
         report_dir = report_dir or REPORT_DIR
         name = variant.lower()
-        write_jsonl(preds, report_dir / f"{name}_predictions.jsonl")
+        write_jsonl((p.to_dict() for p in preds), report_dir / f"{name}_predictions.jsonl")
         write_report(report_dir / f"{name}.md", variant, cfg, metrics)
         log_artifact(report_dir / f"{name}.md")
         log_artifact(report_dir / f"{name}_predictions.jsonl")

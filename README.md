@@ -953,6 +953,31 @@ skipped by default. Select them with `-m`:
 
 ## Stage 5 — Eval harness
 
+### Eval suites
+
+- **What it does:** every evaluator sits behind one interface, so adding one is plug-in work.
+  Every pipeline (closed-book, RAG, fine-tuned) produces a list of `EvalRow`, and every suite
+  turns that list into metrics.
+- **EvalRow fields:**
+  - `qid`, `question`
+  - `answer`: the full reply, or `ERROR: â€¦` if the call failed
+  - `decision`: yes/no/maybe, or None when unparseable
+  - `gold_decision`, `gold_answer`: PubMedQA's labels
+  - `contexts`: the retrieved texts, `[]` for closed-book
+  - `cited_ids`, `latency_s`
+- **Interface:** `EvalSuite.evaluate(rows) -> dict[str, float]`, with each suite's `name` set.
+  - `AccuracySuite` gives accuracy, macro-F1 and unparsed rate.
+  - `RagasSuite(judge_cfg, metrics=...)` gives faithfulness, answer relevancy, context precision
+    and context recall. When every row has empty contexts (closed-book), it drops the three
+    context metrics and keeps answer relevancy.
+- **Metric naming:** `<suite>/<metric>`, e.g. `accuracy/accuracy` or `ragas/faithfulness`, so
+  metrics from different tools never collide. The Stage 1â€“3 commands (`eval closed-book`,
+  `eval rag`) still log plain names, so their outputs are unchanged. Their prediction files now
+  hold one `EvalRow` per line.
+- **Test:** `uv run pytest tests/eval/test_suites_base.py tests/eval/test_rag_eval.py`
+- **Expected:** `6 passed` (3 new, plus the Stage 3 RAG eval tests still passing)
+
+
 ## Stage 6 — LoRA
 
 ## Stage 7 — QLoRA

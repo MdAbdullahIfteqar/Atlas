@@ -12,7 +12,6 @@ v002_closed_book -> parse yes/no/maybe from the reply -> score -> log to MLflow 
 # Read type hints lazily, as in the other atlas modules.
 from __future__ import annotations
 
-import json
 import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +22,8 @@ import mlflow  # already loaded by atlas.tracking, so no extra import cost
 
 from atlas.config import AtlasConfig
 from atlas.data.pubmedqa import DECISIONS, load_eval
+from atlas.eval.suites.base import AccuracySuite, EvalRow, strip_prefixes
+from atlas.jsonl import write_jsonl
 from atlas.llm.base import ChatMessage
 from atlas.llm.factory import get_llm
 from atlas.prompts import load_prompt
@@ -64,11 +65,11 @@ def score(preds: list[str | None], golds: list[str]) -> dict[str, float]:
 
 
 def _write_report(
-    path: Path, cfg: AtlasConfig, prompt_hash: str, metrics: dict[str, float], rows: list[dict]
+    path: Path, cfg: AtlasConfig, prompt_hash: str, metrics: dict[str, float], rows: list[EvalRow]
 ) -> None:
     """Write a short Markdown report: settings, metrics and the prediction counts."""
-    gold_counts = Counter(r["gold"] for r in rows)
-    pred_counts = Counter(r["pred"] or "unparsed" for r in rows)
+    gold_counts = Counter(r.gold_decision for r in rows)
+    pred_counts = Counter(r.decision or "unparsed" for r in rows)
     lines = [
         "# V0 closed-book baseline",
         "",
@@ -110,38 +111,42 @@ def run_closed_book(
     llm = get_llm(cfg.llm)
     prompt = load_prompt(cfg.prompt_id)
 
-    def ask(row: dict[str, Any]) -> dict[str, Any]:
+    def ask(row: dict[str, Any]) -> EvalRow:
         """Ask one question and keep everything needed for the predictions file."""
         messages = [ChatMessage(**m) for m in prompt.render(question=row["question"])]
-        base = {"id": row["id"], "question": row["question"], "gold": row["final_decision"]}
+        base = {
+            "qid": str(row["id"]),
+            "question": row["question"],
+            "gold_decision": row["final_decision"],
+            "gold_answer": row.get("long_answer", ""),
+        }
         try:
             result = llm.generate(messages)
         except Exception as exc:  # e.g. a timeout: one failed call mustn't sink a 3-hour run
             # Recorded as unparsed (so it counts as wrong, never skipped) with the error text.
-            return {**base, "pred": None, "text": f"ERROR: {exc!r}", "latency_s": None}
-        return {
+            return EvalRow(**base, answer=f"ERROR: {exc!r}", decision=None)
+        return EvalRow(
             **base,
-            "pred": extract_decision(result.text),
-            "text": result.text,  # the full reply, to inspect parsing failures
-            "latency_s": result.latency_s,
-        }
+            answer=result.text,  # the full reply, to inspect parsing failures
+            decision=extract_decision(result.text),
+            latency_s=result.latency_s,
+        )
 
     with start_run(cfg, run_name="V0-closed-book"):
         # workers > 1 sends questions in parallel (useful with vLLM); map keeps the order.
         with ThreadPoolExecutor(max_workers=workers) as pool:
             predictions = list(pool.map(ask, rows))
 
-        metrics = score([p["pred"] for p in predictions], [p["gold"] for p in predictions])
+        metrics = strip_prefixes(AccuracySuite().evaluate(predictions))
         mlflow.set_tag("variant", "V0")  # filter runs by variant in the MLflow UI
-        n_errors = sum(p["text"].startswith("ERROR:") for p in predictions)
+        n_errors = sum(p.answer.startswith("ERROR:") for p in predictions)
         log_metrics(
             {**metrics, "n_questions": float(len(predictions)), "n_errors": float(n_errors)}
         )
 
-        # Predictions: one JSON line per question ("\n" endings on every OS).
+        # Predictions: one JSON line per question (an EvalRow each).
         preds_path = report_dir / "v0_predictions.jsonl"
-        lines = [json.dumps(p, ensure_ascii=False) + "\n" for p in predictions]
-        preds_path.write_bytes("".join(lines).encode("utf-8"))
+        write_jsonl((p.to_dict() for p in predictions), preds_path)
         report_path = report_dir / "v0.md"
         _write_report(report_path, cfg, prompt.hash, metrics, predictions)
         # Copies of both files are stored with the MLflow run.
