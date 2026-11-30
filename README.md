@@ -1909,6 +1909,61 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/safety/test_approval.py`
 - **Expected:** `5 passed`
 
+### End-to-end: share evidence
+
+- **Command:**
+
+  ```powershell
+  uv run atlas share "whether metformin reduces cancer risk" --channel "#research" --approve cli
+  ```
+
+- **What happens** ([atlas/workflows/share_evidence.py](atlas/workflows/share_evidence.py),
+  prompt `v005_share_evidence`):
+  1. Atlas connects to the MCP servers in `configs/mcp/servers.yaml`, and the tool loop starts
+     with the topic.
+  2. The model calls `atlas-retrieval__answer_with_citations` and gets a cited answer.
+  3. It calls `atlas-notes__save_note` with the summary and its source chunk ids. The policy
+     allows notes, so this runs without asking.
+  4. It calls `atlas-slack__post_message` with at most 600 characters, the decision and 2–3
+     citations. The approval gate asks first. A post without a `doc://` link or chunk id, or one
+     longer than 600 characters, is refused before it reaches Slack.
+  5. Every MCP call and decision goes to `data/audit/mcp.jsonl`. With `LANGSMITH_API_KEY` set, the
+     request is one LangSmith trace (`share_evidence`, a chain) with each tool call as a child run.
+- **Sample Slack message:**
+
+  ```text
+  Metformin use is associated with lower cancer incidence in people with type 2 diabetes,
+  though trials are mixed. Decision: maybe. Sources: doc://21245426 [21245426::0],
+  doc://19864465 [19864465::1]
+  ```
+
+- **How to approve:**
+  - `--approve cli` asks y/N in the terminal.
+  - `--approve slack` posts Approve / Deny to `#atlas-approvals`; no answer in 5 minutes counts
+    as deny.
+  - `--approve policy` runs only what `configs/safety/policy.yaml` allows (posting to
+    `#atlas-test`) and denies the rest.
+  - A denied post still saves the note, and the output ends with
+    `(Slack post was not approved; nothing was posted.)`
+- **Test (unit, all in-process):** `uv run pytest tests/e2e/test_share_evidence.py`
+- **Expected:** `2 passed, 1 deselected`
+- **Test (network):** needs `SLACK_BOT_TOKEN`, the bot invited to `#atlas-test`, the model server
+  of the default variant, and the indexes. Run
+  `uv run pytest tests/e2e/test_share_evidence.py -m "network and integration"`
+- **Expected:** `1 passed`, and one message appears in `#atlas-test`.
+
+### Stage 10 exit checklist
+
+- [ ] `uv run pytest tests/e2e/test_share_evidence.py` passes (2 unit tests).
+- [ ] `atlas share ... --approve cli` posts only after you answer `y`. Answering `n` saves the
+      note and posts nothing.
+- [ ] `data/audit/mcp.jsonl` has a line per MCP call and per decision, with no message text.
+- [ ] With `LANGSMITH_API_KEY` set, the run shows as one `share_evidence` trace with tool children.
+- [ ] Each server works from the MCP Inspector:
+      `npx @modelcontextprotocol/inspector uv run atlas mcp serve notes` (likewise `retrieval`,
+      `slack`), listing its tools and calling one.
+
+
 
 
 

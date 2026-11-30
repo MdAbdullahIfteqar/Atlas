@@ -876,6 +876,62 @@ def mcp_call(
         typer.echo(json.dumps(manager.call(name, json.loads(args)), indent=2, default=str))
 
 
+# `atlas share "topic" --channel "#research"`: the Stage 10 end-to-end workflow.
+APPROVERS = ("cli", "slack", "policy")
+
+
+@app.command("share")
+def share(
+    topic: Annotated[str, typer.Argument(help="What to find evidence on.")],
+    channel: Annotated[
+        str, typer.Option(help="Slack channel to post the summary in.")
+    ] = "#research",
+    approve: Annotated[
+        str, typer.Option(help="Who approves side effects: cli (y/N), slack (buttons), policy.")
+    ] = "cli",
+    config: Annotated[Path, typer.Option(exists=True, help="Atlas config (model).")] = Path(
+        "configs/default.yaml"
+    ),
+    servers: Annotated[Path, typer.Option(exists=True, help="servers.yaml")] = Path(
+        "configs/mcp/servers.yaml"
+    ),
+) -> None:
+    """Find evidence, save a cited note and post a short cited summary to Slack (with approval)."""
+    import os
+
+    from atlas.llm.factory import get_llm
+    from atlas.mcp_client.bridge import register_mcp_tools
+    from atlas.mcp_client.manager import MCPManager
+    from atlas.observability.langsmith import enable_tracing
+    from atlas.safety.approval import ChainedGate, CLIApprove, PolicyApprove, SlackApprove
+    from atlas.tools.registry import ToolRegistry
+    from atlas.workflows.share_evidence import share_evidence
+
+    if approve not in APPROVERS:
+        typer.echo(f"Error: --approve must be one of {', '.join(APPROVERS)}", err=True)
+        raise typer.Exit(code=2)
+    policy = PolicyApprove.from_file()
+    if approve == "policy":  # only what policy.yaml allows; everything else is denied
+        gate = policy
+    elif approve == "slack":
+        from slack_sdk import WebClient
+
+        gate = ChainedGate(policy, SlackApprove(WebClient(token=os.environ["SLACK_BOT_TOKEN"])))
+    else:
+        gate = ChainedGate(policy, CLIApprove())
+    enable_tracing("atlas")  # one LangSmith trace per request when LANGSMITH_API_KEY is set
+    llm = get_llm(_load_or_exit(config, None).llm)
+    with MCPManager.from_config(servers) as manager:
+        registry = ToolRegistry()
+        register_mcp_tools(registry, manager)
+        result = share_evidence(topic, channel, llm, registry, gate)
+    for step in result.steps:
+        status = "denied" if step.approved is False else ("error" if step.error else "ok")
+        typer.echo(f"  {step.name}: {status}")
+    typer.echo(result.final_text)
+    typer.echo(f"posted: {result.posted}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
