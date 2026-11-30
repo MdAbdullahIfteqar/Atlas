@@ -1072,6 +1072,43 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/eval/test_report.py`
 - **Expected:** `3 passed`
 
+### Running a variant
+
+- **What it does:** each variant is a small YAML file in `configs/variants/`, and one command
+  reproduces its scores with its suites and seeds.
+- **Run:** `make eval VARIANT=v0` or `make eval VARIANT=v1 LIMIT=200`, which calls
+  `uv run atlas eval variant --variant v1 --limit 200`. Override with `--suites accuracy,ragas`
+  and `--seeds 0,1`. `make eval-compare VARIANTS=V0,V1` writes the comparison table.
+- **Variant YAML schema** (a normal config plus a few keys):
+
+  ```yaml
+  variant: V1 # tag on the MLflow run, name of eval/reports/v1.md
+  experiment_name: variants
+  llm: {backend: ollama, model: llama3.2:3b, temperature: 0.0, max_tokens: 512}
+  prompt_id: v003_rag
+  rag: {enabled: true} # false = closed-book
+  retrieval: {from: configs/default.yaml} # copy another config's retrieval block
+  eval:
+    suites: [accuracy, ragas, deepeval, trulens]
+    seeds: [0, 1, 2]
+    limit: null # null = all 1,000 questions
+    judge: {backend: ollama, model: llama3.2:3b}
+  ```
+
+- **Reproducibility check:** `atlas eval variant --variant v1 --limit 200 --check-against
+  <run_id> --tolerance 0.02` exits 1 and names each shared metric whose mean differs from the
+  reference run by more than the tolerance.
+- **Test:** `uv run pytest tests/eval/test_variant_cli.py` uses FakeLLM and the mini fixture.
+- **Expected:** `4 passed`: the YAMLs validate, a CLI run is tagged V0, and the check both
+  passes and fails.
+
+### Stage 5 exit criteria
+
+- [ ] `make eval VARIANT=v1 LIMIT=200` run twice; the second, with `--check-against <first run
+  id>`, reproduces within 0.02
+- [ ] RAGAS, DeepEval and TruLens broadly agree on the ranking V0 < V1
+
+
 
 
 

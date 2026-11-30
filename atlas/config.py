@@ -40,6 +40,7 @@ class AtlasConfig(BaseModel):
     """One experiment: model, prompt, seed and optional retrieval settings."""
 
     experiment_name: str  # required: groups runs in MLflow
+    variant: str | None = None  # evaluation variant name (V0, V1, ...); tags MLflow runs
     llm: LLMConfig  # nested model, validated recursively
     prompt_id: str  # required: prompt version in prompts/, e.g. "v001_baseline"
     seed: int = 42  # random seed, for reproducible runs

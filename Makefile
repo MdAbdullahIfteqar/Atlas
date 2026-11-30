@@ -8,7 +8,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 CONFIG ?= configs/hello.yaml
 
 # These targets are commands, not files, so make always runs them.
-.PHONY: install lint test test-all run up down logs
+.PHONY: install lint test test-all run eval eval-compare up down logs
 
 install: ## Create .venv and install every dependency from uv.lock
 	uv sync
@@ -24,6 +24,16 @@ test-all: ## Every test, marked ones included: -m "" replaces the default marker
 
 run: ## Run one experiment: make run CONFIG=configs/hello.yaml
 	uv run atlas run --config $(CONFIG)
+
+# Variant evaluation: make eval VARIANT=v1 [LIMIT=200]; make eval-compare VARIANTS=V0,V1,V2
+VARIANT ?= v1
+VARIANTS ?= V0,V1
+
+eval: ## Evaluate configs/variants/$(VARIANT).yaml (add LIMIT=N for a quick run)
+	uv run atlas eval variant --variant $(VARIANT) $(if $(LIMIT),--limit $(LIMIT),)
+
+eval-compare: ## Comparison table of the latest run per variant -> eval/reports/comparison.md
+	uv run atlas eval compare --variants $(VARIANTS)
 
 up: ## Start Postgres + MLflow in the background (-d = detached)
 	$(COMPOSE) up -d

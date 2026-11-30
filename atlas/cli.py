@@ -479,6 +479,44 @@ def eval_compare(
     typer.echo(path.read_text(encoding="utf-8"))
 
 
+@eval_app.command("variant")
+def eval_variant(
+    variant: Annotated[str, typer.Option(help="configs/variants/<variant>.yaml, e.g. v1.")],
+    limit: Annotated[int | None, typer.Option(help="Only the first N questions.")] = None,
+    suites: Annotated[str | None, typer.Option(help="Comma-separated, e.g. accuracy,ragas.")] = (
+        None
+    ),
+    seeds: Annotated[str | None, typer.Option(help="Comma-separated seeds, e.g. 0,1,2.")] = None,
+    workers: Annotated[int, typer.Option(help="Questions answered in parallel.")] = 1,
+    check_against: Annotated[
+        str | None, typer.Option(help="MLflow run id to reproduce (compares shared metrics).")
+    ] = None,
+    tolerance: Annotated[float, typer.Option(help="Allowed |difference| per metric.")] = 0.02,
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+) -> None:
+    """Evaluate a registered variant (its suites and seeds); optionally check reproducibility."""
+    from atlas.eval.report import run_variant
+    from atlas.eval.variants import build_suites, load_variant
+    from atlas.eval.variants import check_against as check
+
+    cfg = load_variant(variant, overrides)
+    names = [s.strip() for s in suites.split(",")] if suites else None
+    seed_list = [int(s) for s in seeds.split(",")] if seeds else cfg.eval.get("seeds", [0])
+    if limit is None:
+        limit = cfg.eval.get("limit")
+    out = run_variant(cfg, build_suites(cfg, names), limit=limit, seeds=seed_list,
+                      variant=cfg.variant or variant.upper(), workers=workers)  # fmt: skip
+    for name, (mean, std) in out["metrics"].items():
+        typer.echo(f"{name}: {mean:.4f} Â± {std:.4f}")
+    typer.echo(f"run_id: {out['run_id']}")
+    if check_against:
+        problems = check(out["metrics"], check_against, tolerance)
+        if problems:
+            typer.echo("NOT REPRODUCED:\n  " + "\n  ".join(problems), err=True)
+            raise typer.Exit(code=1)
+        typer.echo(f"reproduced {check_against} within {tolerance}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
