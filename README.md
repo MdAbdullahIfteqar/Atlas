@@ -1021,6 +1021,33 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/eval/test_trulens_suite.py` stubs the feedback provider.
 - **Expected:** `3 passed`
 
+### LangSmith
+
+- **Key setup:** create an API key at https://smith.langchain.com and put
+  `LANGSMITH_API_KEY=...` in `.env`, or export it. Without a key everything still runs and
+  tracing stays off, with one warning.
+- **What gets traced:**
+  - Every `LLMClient.generate` call, as an `llm` run with backend and model.
+  - Every configured retrieval, as a `retriever` run with mode and chunker.
+  - Every RAG question, as a `chain` run with backend, model, prompt_id, prompt_hash and
+    framework.
+  - `enable_tracing(project)` turns it on (`LANGSMITH_TRACING=true`, `LANGSMITH_PROJECT`);
+    `atlas ls experiment` calls it for you.
+- **Dataset:** `uv run atlas ls sync-dataset [--limit N]` uploads the frozen split as
+  `atlas-pubmedqa-test`: inputs `question`, outputs `decision` and `long_answer`, and the qid in
+  metadata. Running it again only adds missing qids.
+- **Experiments:** `uv run atlas ls experiment --config configs/rag.yaml --variant V1` scores a
+  config on the dataset with two evaluators: `exact_decision` (the parsed decision equals the
+  gold one) and `unparsed`.
+- **Where to look:** in the LangSmith UI, go to Datasets & Experiments â†’ `atlas-pubmedqa-test`
+  to compare experiments side by side. Click any row to open its full trace (retrieval, prompt,
+  model output).
+- **Test:**
+  - Unit (no network): `uv run pytest tests/observability`
+  - With a key: `uv run pytest tests/observability -m network`
+- **Expected:** unit `4 passed, 1 deselected`; network `1 passed`.
+
+
 
 
 

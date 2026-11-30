@@ -104,4 +104,10 @@ def build_retriever(cfg: AtlasConfig) -> Any:
             candidates=rerank.get("candidates", 50),
             top_n=rerank.get("top_n", 5),
         )
+    from atlas.observability.langsmith import traced
+
+    # The whole retrieval step becomes one LangSmith "retriever" run.
+    retriever.retrieve = traced(
+        retriever.retrieve, f"retrieve.{mode}", "retriever", {"mode": mode, "chunker": chunker}
+    )
     return retriever

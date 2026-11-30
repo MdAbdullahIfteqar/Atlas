@@ -29,7 +29,11 @@ def test_config_picks_framework(framework: str, stub_retriever, monkeypatch) -> 
     )
     import atlas.rag.llamaindex_engine as li
 
-    monkeypatch.setattr(li, "build_llamaindex_engine", lambda *a, **kw: called.append("llamaindex"))
+    monkeypatch.setattr(
+        li,
+        "build_llamaindex_engine",
+        lambda *a, **kw: called.append("llamaindex") or _Invokable().invoke,
+    )
     cfg = AtlasConfig(
         experiment_name="t",
         llm=LLMConfig(backend="fake", model="f"),

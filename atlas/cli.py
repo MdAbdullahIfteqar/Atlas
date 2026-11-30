@@ -435,6 +435,39 @@ def eval_dashboard(
     run_dashboard(port=port)
 
 
+# `atlas ls ...`: LangSmith datasets and experiments.
+ls_app = typer.Typer(help="LangSmith commands (need LANGSMITH_API_KEY).", no_args_is_help=True)
+app.add_typer(ls_app, name="ls")
+
+
+@ls_app.command("sync-dataset")
+def ls_sync_dataset(
+    name: Annotated[str, typer.Option(help="Dataset name.")] = "atlas-pubmedqa-test",
+    limit: Annotated[int | None, typer.Option(help="Only the first N questions.")] = None,
+) -> None:
+    """Upload the frozen test split as a LangSmith dataset (existing qids are skipped)."""
+    from atlas.observability.langsmith import sync_dataset
+
+    typer.echo(f"created {sync_dataset(name, limit=limit)} examples in {name}")
+
+
+@ls_app.command("experiment")
+def ls_experiment(
+    config: Annotated[
+        Path,
+        typer.Option("--config", "-c", exists=True, dir_okay=False, help="Experiment YAML."),
+    ],
+    dataset: Annotated[str, typer.Option(help="Dataset name.")] = "atlas-pubmedqa-test",
+    variant: Annotated[str, typer.Option(help="Experiment name prefix.")] = "dev",
+    overrides: Annotated[list[str] | None, typer.Option("--set", help="Override a value.")] = None,
+) -> None:
+    """Run a config against the LangSmith dataset with exact-decision and unparsed evaluators."""
+    from atlas.observability.langsmith import run_experiment
+
+    results = run_experiment(_load_or_exit(config, overrides), dataset, variant)
+    typer.echo(f"experiment: {getattr(results, 'experiment_name', results)}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

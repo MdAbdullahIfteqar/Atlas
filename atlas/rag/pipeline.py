@@ -42,5 +42,18 @@ def build_rag(cfg: AtlasConfig, retriever: Any | None = None) -> Callable[[str],
     if framework == "llamaindex":
         from atlas.rag.llamaindex_engine import build_llamaindex_engine
 
-        return build_llamaindex_engine(None, None, llm, cfg.prompt_id, k, retriever=retriever)
-    return build_rag_chain(retriever, llm, prompt_id=cfg.prompt_id, k=k).invoke
+        fn = build_llamaindex_engine(None, None, llm, cfg.prompt_id, k, retriever=retriever)
+    else:
+        fn = build_rag_chain(retriever, llm, prompt_id=cfg.prompt_id, k=k).invoke
+    from atlas.observability.langsmith import traced
+    from atlas.prompts import load_prompt
+
+    # One LangSmith "chain" run per question, tagged with what produced the answer.
+    meta = {
+        "backend": cfg.llm.backend,
+        "model": cfg.llm.model,
+        "prompt_id": cfg.prompt_id,
+        "prompt_hash": load_prompt(cfg.prompt_id).hash,
+        "framework": framework,
+    }
+    return traced(fn, "rag", "chain", meta)

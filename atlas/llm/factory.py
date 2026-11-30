@@ -103,4 +103,7 @@ def get_llm(cfg: LLMConfig) -> LLMClient:
         known = ", ".join(sorted(REGISTRY))
         # `from None`: hide the internal KeyError, the ValueError already says everything.
         raise ValueError(f"unknown llm backend {cfg.backend!r}; registered: {known}") from None
-    return builder(cfg)
+    from atlas.observability.langsmith import trace_llm
+
+    # Every client's generate() becomes a LangSmith "llm" run (free while tracing is off).
+    return trace_llm(builder(cfg), cfg.backend, cfg.model)

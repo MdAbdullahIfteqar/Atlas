@@ -18,6 +18,7 @@ dependencies = [
     "httpx>=0.28.1",                # HTTP client for model servers (Ollama, llama.cpp, vLLM)
     "langchain-core>=1.8.5",         # LCEL pipelines for the RAG chain (Stage 3)
     "langchain-text-splitters>=1.2.0",  # recursive paragraph/sentence/word splitter
+    "langsmith>=0.16.3",              # tracing, datasets and experiments (Stage 5)
     "llama-index-core>=0.14.26",     # Document objects, sentence splitter, query engine
     "milvus-lite>=2.4 ; sys_platform != 'win32'",  # Milvus Lite (no Windows build)
     "mlflow>=3.18.0",               # experiment tracking client; same version as the server image
