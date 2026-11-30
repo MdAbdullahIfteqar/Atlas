@@ -46,7 +46,7 @@ class OllamaClient(LLMClient):
 
     def _body(self, messages: Sequence[ChatMessage], stream: bool, **params: Any) -> dict:
         """Build the /api/chat request body; params can override temperature and max_tokens."""
-        return {
+        body = {
             "model": self.model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": stream,
@@ -56,6 +56,9 @@ class OllamaClient(LLMClient):
                 "num_predict": params.get("max_tokens", self.max_tokens),
             },
         }
+        if params.get("seed") is not None:  # fixed sampling seed, for repeatable runs
+            body["options"]["seed"] = params["seed"]
+        return body
 
     @staticmethod
     def _check(response: httpx.Response) -> None:

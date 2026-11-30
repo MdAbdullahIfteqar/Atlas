@@ -28,7 +28,9 @@ def build_retriever_from_config(cfg: AtlasConfig) -> Any:
 FRAMEWORKS = ("langchain", "llamaindex")
 
 
-def build_rag(cfg: AtlasConfig, retriever: Any | None = None) -> Callable[[str], RagAnswer]:
+def build_rag(
+    cfg: AtlasConfig, retriever: Any | None = None, llm: Any | None = None
+) -> Callable[[str], RagAnswer]:
     """A function question -> RagAnswer for this config (retriever can be injected in tests).
 
     cfg.rag["framework"] picks the implementation: "langchain" (default) or "llamaindex".
@@ -38,7 +40,7 @@ def build_rag(cfg: AtlasConfig, retriever: Any | None = None) -> Callable[[str],
     if framework not in FRAMEWORKS:
         raise ValueError(f"rag.framework must be one of {', '.join(FRAMEWORKS)}, got {framework!r}")
     retriever = retriever if retriever is not None else build_retriever_from_config(cfg)
-    llm, k = get_llm(cfg.llm), retrieval.get("k", 5)
+    llm, k = llm if llm is not None else get_llm(cfg.llm), retrieval.get("k", 5)
     if framework == "llamaindex":
         from atlas.rag.llamaindex_engine import build_llamaindex_engine
 

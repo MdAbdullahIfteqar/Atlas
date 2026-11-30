@@ -468,6 +468,17 @@ def ls_experiment(
     typer.echo(f"experiment: {getattr(results, 'experiment_name', results)}")
 
 
+@eval_app.command("compare")
+def eval_compare(
+    variants: Annotated[str, typer.Option(help="Comma-separated variant tags.")] = "V0,V1",
+) -> None:
+    """Compare the latest MLflow run of each variant -> eval/reports/comparison.md."""
+    from atlas.eval.report import compare_variants
+
+    path = compare_variants([v.strip() for v in variants.split(",") if v.strip()])
+    typer.echo(path.read_text(encoding="utf-8"))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

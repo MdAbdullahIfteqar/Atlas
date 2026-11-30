@@ -105,6 +105,8 @@ class TransformersClient(LLMClient):
         prompt_len = inputs["input_ids"].shape[1]  # number of prompt tokens
 
         sampling = temperature > 0  # temperature 0 -> greedy decoding (always the top token)
+        if sampling and params.get("seed") is not None:
+            torch.manual_seed(params["seed"])  # repeatable sampling for a given seed
         with torch.no_grad():  # no gradients needed for inference: less memory, faster
             output = self._model.generate(
                 **inputs,

@@ -54,13 +54,16 @@ class OpenAICompatClient(LLMClient):
 
     def _body(self, messages: Sequence[ChatMessage], stream: bool, **params: Any) -> dict:
         """Build the request body; params can override temperature and max_tokens."""
-        return {
+        body = {
             "model": self._model_name(**params),
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "temperature": params.get("temperature", self.temperature),
             "max_tokens": params.get("max_tokens", self.max_tokens),
             "stream": stream,
         }
+        if params.get("seed") is not None:  # OpenAI-style sampling seed, for repeatable runs
+            body["seed"] = params["seed"]
+        return body
 
     def _check(self, response: httpx.Response) -> None:
         """Raise RuntimeError with backend name, status code and server message on non-2xx."""

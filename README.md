@@ -1047,6 +1047,32 @@ skipped by default. Select them with `-m`:
   - With a key: `uv run pytest tests/observability -m network`
 - **Expected:** unit `4 passed, 1 deselected`; network `1 passed`.
 
+### Reports
+
+- **What it does:** `atlas.eval.report.run_variant(cfg, suites, seeds=...)` answers the frozen
+  questions once per seed. The seed is passed to generation, so sampling backends vary. It runs
+  every suite on each seed's rows and logs `<suite>/<metric>_mean` and `_std` to one MLflow run,
+  tagged `variant` and `stage`.
+  - Artifacts: one predictions JSONL per seed, plus the report.
+  - The std is the sample standard deviation (ddof=1, since a few seeds estimate the spread of
+    all seeds); with one seed it's 0.
+- **Paths:**
+  - Per-variant report: `eval/reports/<variant>.md`
+  - Comparison across variants: `eval/reports/comparison.md`
+- **Compare:** `uv run atlas eval compare --variants V0,V1` takes the latest MLflow run per
+  variant tag and writes one row per variant and one column per metric. A metric a variant
+  didn't measure shows as `â€”`.
+- **Table format:**
+
+  | variant | accuracy/accuracy | ragas/faithfulness |
+  |---|---|---|
+  | V0 | 0.5350 | â€” |
+  | V1 | 0.6400 | 0.8100 |
+
+- **Test:** `uv run pytest tests/eval/test_report.py`
+- **Expected:** `3 passed`
+
+
 
 
 
