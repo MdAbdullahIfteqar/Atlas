@@ -222,6 +222,32 @@ def ingest_chunk(
     typer.echo(f"wrote {len(chunks)} chunks to {path}")
 
 
+@app.command("embed")
+def embed_chunks(
+    chunks: Annotated[
+        Path, typer.Option(exists=True, dir_okay=False, help="data/processed/chunks_<s>.jsonl")
+    ],
+    model: Annotated[str, typer.Option(help="sentence-transformers model id.")] = (
+        "sentence-transformers/all-MiniLM-L6-v2"
+    ),
+) -> None:
+    """Embed every chunk -> embeddings_<strategy>_<model>.npy plus a matching .ids.txt."""
+    import numpy as np
+
+    from atlas.embed.st import Embedder
+    from atlas.jsonl import read_jsonl
+
+    rows = read_jsonl(chunks)
+    vecs = Embedder(model_name=model).encode([r["text"] for r in rows])
+    # "chunks_fixed.jsonl" -> "fixed"; "org/all-MiniLM-L6-v2" -> "all-MiniLM-L6-v2"
+    strategy = chunks.stem.removeprefix("chunks_")
+    base = chunks.parent / f"embeddings_{strategy}_{model.split('/')[-1]}"
+    np.save(base.with_suffix(".npy"), vecs)
+    # Row i of the .npy is the chunk on line i of the .ids.txt.
+    base.with_suffix(".ids.txt").write_text("\n".join(r["chunk_id"] for r in rows) + "\n")
+    typer.echo(f"saved {vecs.shape} to {base.with_suffix('.npy')}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

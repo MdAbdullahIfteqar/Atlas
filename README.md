@@ -483,6 +483,23 @@ skipped by default. Select them with `-m`:
   model.
 - **Expected:** `2 passed`
 
+### Embeddings
+
+- **What it does:** `atlas.embed.st.Embedder` turns chunks and queries into float32 vectors of
+  length 1, so a dot product is the cosine similarity. It batches the texts (64 at a time) and
+  caches every vector on disk.
+- **Default model:** `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions, about 90 MB, fast
+  on CPU). To switch, use `--model <hf-id>` on the command line, or `retrieval.embed.model` in the
+  config once the retrieval pipeline reads it (Stage 4).
+- **Cache:** `data/processed/emb_cache/cache.sqlite`, keyed by sha1(model name + text), so a
+  re-run costs nothing and different models never mix. Delete the folder to clear it.
+- **Run:** `uv run atlas embed --chunks data/processed/chunks_fixed.jsonl` writes
+  `embeddings_fixed_all-MiniLM-L6-v2.npy` and a matching `.ids.txt` (row i = chunk on line i).
+  Needs `uv sync --extra hf`.
+- **Test:** `uv run pytest tests/embed/test_st.py -m slow`
+- **Expected:** `3 passed`
+
+
 
 
 
