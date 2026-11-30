@@ -200,6 +200,28 @@ def ingest_build_corpus(
     typer.echo(f"wrote {len(load_corpus())} documents to {path}")
 
 
+@ingest_app.command("chunk")
+def ingest_chunk(
+    strategy: Annotated[str, typer.Option(help="Chunker name: fixed, recursive or semantic.")] = (
+        "fixed"
+    ),
+    chunk_size: Annotated[int, typer.Option(help="Max tokens per chunk.")] = 256,
+    overlap: Annotated[int, typer.Option(help="Tokens shared by neighbouring chunks.")] = 32,
+) -> None:
+    """Split data/processed/corpus.jsonl into data/processed/chunks_<strategy>.jsonl."""
+    from atlas.ingest.chunking import chunk_corpus, get_chunker
+    from atlas.ingest.corpus import PROCESSED_DIR, load_corpus
+    from atlas.jsonl import write_jsonl
+
+    # The semantic chunker sizes chunks differently (max_chunk_size), so only pass sizes to the
+    # window-based strategies.
+    kwargs = {} if strategy == "semantic" else {"chunk_size": chunk_size, "overlap": overlap}
+    chunks = chunk_corpus(load_corpus(), get_chunker(strategy, **kwargs))
+    path = PROCESSED_DIR / f"chunks_{strategy}.jsonl"
+    write_jsonl((c.to_dict() for c in chunks), path)
+    typer.echo(f"wrote {len(chunks)} chunks to {path}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

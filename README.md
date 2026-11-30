@@ -436,6 +436,24 @@ skipped by default. Select them with `-m`:
 - **Test:** `uv run pytest tests/ingest/test_corpus.py`
 - **Expected:** `4 passed`
 
+### Chunking: fixed-size
+
+- **What it does:** splits each document into token windows of `chunk_size` with `overlap`
+  tokens shared between neighbours, using llama_index's `SentenceSplitter`. It fills windows
+  with whole sentences and cuts inside one only when a sentence alone is too long. This is the
+  baseline the other strategies are compared against.
+- **Parameters:** `--chunk-size` (default 256 tokens) and `--overlap` (default 32). Tokens are
+  counted with tiktoken `cl100k_base`. The overlap is made of whole sentences, so sentences
+  longer than the overlap aren't repeated.
+- **Run:** `uv run atlas ingest chunk --strategy fixed --chunk-size 256 --overlap 32` (needs
+  `corpus.jsonl` first)
+- **Output:** `data/processed/chunks_fixed.jsonl`, one
+  `{chunk_id, doc_id, text, start_char, end_char, metadata}` per line. `chunk_id` is
+  `{doc_id}::{n}`.
+- **Test:** `uv run pytest tests/ingest/test_chunking_fixed.py`
+- **Expected:** `4 passed`
+
+
 
 ## Stage 3 — RAG v1
 
