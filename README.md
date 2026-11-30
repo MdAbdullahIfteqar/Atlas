@@ -428,7 +428,7 @@ skipped by default. Select them with `-m`:
 - **Run:** `uv run atlas ingest build-corpus --max-artificial 20000`
 - **Output:**
   - `data/processed/corpus.jsonl`: one `{doc_id, text, source_qid, split}` per line.
-  - `data/processed/qid_to_doc.json`: test question id â†’ its abstract's doc id, the answer key
+  - `data/processed/qid_to_doc.json`: test question id → its abstract's doc id, the answer key
     for retrieval evaluation.
   - Both are gitignored and rebuilt by the command.
 - **Size knob:** `--max-artificial` sets how many distractors are added. More makes retrieval
@@ -462,7 +462,7 @@ skipped by default. Select them with `-m`:
   `cl100k_base` as the fixed chunker.
 - **Compared with fixed:** chunks tend to be whole paragraphs or whole sentences, and none are
   cut mid-sentence unless a single sentence is longer than `chunk_size`. Chunk sizes vary more.
-- **Run:** `uv run atlas ingest chunk --strategy recursive --chunk-size 256 --overlap 32` â†’
+- **Run:** `uv run atlas ingest chunk --strategy recursive --chunk-size 256 --overlap 32` →
   `data/processed/chunks_recursive.jsonl`
 - **Test:** `uv run pytest tests/ingest/test_chunking_recursive.py`
 - **Expected:** `3 passed`
@@ -478,7 +478,7 @@ skipped by default. Select them with `-m`:
   than fixed or recursive chunking (minutes on CPU for the default corpus).
 - **Install:** `uv sync --extra hf`. The embedding libraries are in the optional `hf` extra so the
   default install and CI stay small.
-- **Run:** `uv run atlas ingest chunk --strategy semantic` â†’ `data/processed/chunks_semantic.jsonl`
+- **Run:** `uv run atlas ingest chunk --strategy semantic` → `data/processed/chunks_semantic.jsonl`
 - **Test:** `uv run pytest tests/ingest/test_chunking_semantic.py -m slow` downloads the small
   model.
 - **Expected:** `2 passed`
