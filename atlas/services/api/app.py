@@ -1,0 +1,252 @@
+"""The Atlas API: RAG answers, the agent with approvals, streaming, health and metrics.
+
+    uv run atlas serve api --port 8000
+
+Endpoints:
+    POST /v1/ask            {question, variant?}       -> AtlasAnswer + request_id
+    POST /v1/ask/stream     {question}                 -> SSE: data: <token> ... data: [DONE]
+    POST /v1/agent          {input, thread_id}         -> answer, or {interrupted, pending_action}
+    POST /v1/agent/resume   {thread_id, approved, edited_args?} -> the final answer
+    GET  /healthz /readyz /metrics
+
+Config from env (12-factor): ATLAS_CONFIG (configs/default.yaml), plus whatever the config
+interpolates (OLLAMA_URL, MILVUS_URI, ...), EMBED_URL / RERANK_URL for the remote model
+services, REDIS_URL. Heavy objects (retriever, models, agent graph) are built once at
+start-up; tests pass an ApiDeps instead.
+"""
+
+# Read type hints lazily, as in the other atlas modules.
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Callable, Iterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from atlas.services.common import ServiceMetrics, add_ops_routes, env
+
+REFUSAL = "I can't help with that request."
+
+
+@dataclass
+class ApiDeps:
+    """What the endpoints call. Every part is replaceable in tests."""
+
+    ask: Callable[[str], dict[str, Any]]  # question -> AtlasAnswer-shaped dict
+    stream: Callable[[str], Iterator[str]] | None = None  # question -> tokens
+    graph: Any = None  # the agent graph (with a checkpointer and an InterruptGate)
+    input_guard: Any = None  # Stage 9 InputGuard
+    checks: dict[str, Callable[[], bool]] = field(default_factory=dict)  # readiness checks
+
+
+class AskRequest(BaseModel):
+    """A question for the RAG pipeline."""
+
+    question: str = Field(min_length=1, max_length=4000)
+    variant: str | None = None
+
+
+class AgentRequest(BaseModel):
+    """A message for the agent on a thread."""
+
+    input: str = Field(min_length=1, max_length=4000)
+    thread_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
+
+
+class ResumeRequest(BaseModel):
+    """A human decision on the pending action."""
+
+    thread_id: str
+    approved: bool
+    edited_args: dict[str, Any] | None = None
+
+
+def _answer_dict(ans: Any) -> dict[str, Any]:
+    """A RagAnswer (or a dict) as an AtlasAnswer-shaped dict."""
+    if isinstance(ans, dict):
+        return ans
+    if getattr(ans, "structured", None) is not None:
+        return ans.structured.model_dump()
+    return {
+        "answer": ans.answer_text,
+        "decision": ans.decision or "insufficient",
+        "confidence": None,
+        "cited_chunk_ids": list(ans.cited_ids),
+    }
+
+
+def _http_ok(url: str) -> Callable[[], bool]:
+    """A readiness check: GET url answers 2xx within 2 s."""
+
+    def check() -> bool:
+        import httpx
+
+        return httpx.get(url, timeout=2.0).is_success
+
+    return check
+
+
+def deps_from_env() -> ApiDeps:
+    """Build everything from ATLAS_CONFIG and the environment (done once, at start-up)."""
+    from atlas.agents.factory import build_deps
+    from atlas.agents.graph import build_agent_graph
+    from atlas.agents.memory import InterruptGate, build_checkpointer
+    from atlas.config import load_config
+    from atlas.rag.pipeline import build_rag
+    from atlas.retrieve.pipeline import build_retriever
+
+    cfg = load_config(env("ATLAS_CONFIG", "configs/default.yaml") or "configs/default.yaml")
+    retriever = build_retriever(cfg)
+    agent = build_deps(cfg, gate=InterruptGate())
+    agent.retriever = retriever
+    rag = build_rag(cfg, retriever=retriever, llm=agent.llm)
+
+    def stream(question: str) -> Iterator[str]:
+        from atlas.agents.nodes.answer import format_context
+        from atlas.agents.nodes.retrieval import _hit_dict
+        from atlas.agents.nodes.router import prompt_messages
+
+        docs = [
+            _hit_dict(h) for h in retriever.retrieve(question, (cfg.retrieval or {}).get("k", 5))
+        ]
+        msgs = prompt_messages(cfg.prompt_id, context=format_context(docs), question=question)
+        yield from agent.llm.stream(msgs)
+
+    checks: dict[str, Callable[[], bool]] = {
+        "llm": _http_ok(
+            cfg.llm.base_url.rstrip("/")
+            + ("/api/tags" if cfg.llm.backend == "ollama" else "/models")
+        )
+    }
+    if env("REDIS_URL"):
+        import redis
+
+        client = redis.Redis.from_url(env("REDIS_URL") or "")
+        checks["redis"] = lambda: bool(client.ping())
+    store = (cfg.retrieval or {}).get("store", {})
+    if store.get("type") == "milvus":
+        checks["vector_store"] = _http_ok(store["uri"].replace(":19530", ":9091") + "/healthz")
+    return ApiDeps(
+        ask=lambda q: _answer_dict(rag(q)),
+        stream=stream,
+        graph=build_agent_graph(agent, checkpointer=build_checkpointer()),
+        input_guard=agent.input_guard,
+        checks=checks,
+    )
+
+
+def create_app(deps: ApiDeps | None = None) -> Any:
+    """The FastAPI app (deps built from env at start-up when not given)."""
+    from fastapi import FastAPI, HTTPException
+    from fastapi.responses import StreamingResponse
+
+    state: dict[str, Any] = {"deps": deps}
+    # /readyz reads this dict on every request, so checks added at start-up are included.
+    checks: dict[str, Callable[[], bool]] = {"deps": lambda: state["deps"] is not None}
+    checks.update(deps.checks if deps else {})
+
+    @asynccontextmanager
+    async def lifespan(app: Any) -> Any:
+        if state["deps"] is None:
+            state["deps"] = deps_from_env()
+            checks.update(state["deps"].checks)
+        yield
+
+    app = FastAPI(title="atlas-api", lifespan=lifespan)
+    metrics = ServiceMetrics("api")
+    guard_hits = metrics.counter("atlas_guard_triggers_total", "Guard triggers.", ["reason"])
+    tokens = metrics.counter("atlas_tokens_total", "Tokens used.", ["kind"])
+    interrupts = metrics.counter("atlas_agent_interrupts_total", "Approvals requested.", ["tool"])
+    add_ops_routes(app, metrics, checks)
+
+    def guarded(question: str) -> tuple[str, dict[str, Any] | None]:
+        """(question to use, refusal or None) after the input guard."""
+        guard = state["deps"].input_guard
+        if guard is None:
+            return question, None
+        result = guard.check(question)
+        for reason in result.reasons:
+            guard_hits.labels(reason).inc()
+        if not result.allowed:
+            return question, {
+                "answer": REFUSAL,
+                "decision": "insufficient",
+                "confidence": 0.0,
+                "cited_chunk_ids": [],
+                "refused": True,
+                "reasons": result.reasons,
+            }
+        return result.redacted_text or question, None
+
+    @app.post("/v1/ask")
+    def ask(req: AskRequest) -> dict[str, Any]:
+        request_id = uuid.uuid4().hex
+        question, refusal = guarded(req.question)
+        if refusal:
+            return {**refusal, "request_id": request_id}
+        answer = dict(state["deps"].ask(question))
+        for kind in ("prompt_tokens", "completion_tokens"):
+            if answer.get(kind):
+                tokens.labels(kind).inc(answer[kind])
+        return {**answer, "request_id": request_id}
+
+    @app.post("/v1/ask/stream")
+    def ask_stream(req: AskRequest) -> Any:
+        question, refusal = guarded(req.question)
+        stream = state["deps"].stream
+
+        def events() -> Iterator[str]:
+            if refusal:
+                yield f"data: {json.dumps(REFUSAL)}\n\n"
+            else:
+                source = (
+                    stream(question) if stream else iter([state["deps"].ask(question)["answer"]])
+                )
+                for token in source:
+                    yield f"data: {json.dumps(token)}\n\n"  # JSON keeps newlines in tokens safe
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    def _agent_reply(out: dict[str, Any], thread_id: str) -> dict[str, Any]:
+        if "__interrupt__" in out:
+            pending = out["__interrupt__"][0].value
+            interrupts.labels(pending.get("tool", "?")).inc()
+            return {"interrupted": True, "thread_id": thread_id, "pending_action": pending}
+        return {
+            "interrupted": False,
+            "thread_id": thread_id,
+            "answer": out.get("answer"),
+            "path": out.get("path", []),
+            "tool_steps": out.get("tool_steps", []),
+        }
+
+    @app.post("/v1/agent")
+    def agent(req: AgentRequest) -> dict[str, Any]:
+        from atlas.agents.graph import run_agent
+
+        graph = state["deps"].graph
+        if graph is None:
+            raise HTTPException(503, "agent not configured")
+        _, refusal = guarded(req.input)
+        if refusal:
+            return {"interrupted": False, "thread_id": req.thread_id, "answer": refusal}
+        cfg = {"configurable": {"thread_id": req.thread_id}}
+        return _agent_reply(run_agent(graph, req.input, cfg), req.thread_id)
+
+    @app.post("/v1/agent/resume")
+    def resume(req: ResumeRequest) -> dict[str, Any]:
+        from langgraph.types import Command
+
+        graph = state["deps"].graph
+        cfg = {"configurable": {"thread_id": req.thread_id}}
+        if graph is None or not graph.get_state(cfg).next:
+            raise HTTPException(409, f"thread {req.thread_id!r} has no pending action")
+        decision = {"approved": req.approved, "edited_args": req.edited_args}
+        return _agent_reply(graph.invoke(Command(resume=decision), cfg), req.thread_id)
+
+    return app

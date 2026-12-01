@@ -15,3 +15,7 @@
 - Never put real tokens in tests or fixtures; Slack and email tests use mocks unless marked network.
 - Every tool has a Pydantic argument model; tool arguments from the LLM are validated before execution.
 - MCP servers get credentials per server: each stdio server receives only the env vars listed in its `env_from` in configs/mcp/servers.yaml (plus PATH and the like). Never pass one server's tokens to another, and never log raw tool arguments (the audit log stores a hash).
+- Every service reads config from env vars (12-factor); no config baked into images.
+- Every service exposes GET /healthz (liveness) and GET /readyz (readiness) and Prometheus metrics at /metrics.
+- Kubernetes manifests live in deploy/k8s (Helm chart in deploy/helm/atlas); test locally on kind before any real cluster.
+- Never commit secrets to manifests; use Kubernetes Secrets created from .env by a script.

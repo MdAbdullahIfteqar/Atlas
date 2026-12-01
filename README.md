@@ -2186,4 +2186,50 @@ weak queries, generates and verifies a cited answer, and acts through tools with
 
 ## Stage 12 — Distributed deployment
 
+Stage 12 splits Atlas into network services that scale separately, runs them with Docker
+Compose and Kubernetes, and measures load, failure and cost.
+
+### Services
+
+| service | port | endpoints | scales by |
+|---|---|---|---|
+| api ([atlas/services/api](atlas/services/api/app.py)) | 8000 | `POST /v1/ask`, `/v1/ask/stream` (SSE), `/v1/agent`, `/v1/agent/resume` | request rate (CPU) |
+| embed ([atlas/services/embed](atlas/services/embed/app.py)) | 8001 | `POST /embed {texts}` | embedding batches (GPU/CPU) |
+| rerank ([atlas/services/rerank](atlas/services/rerank/app.py)) | 8002 | `POST /rerank {query, passages, top_n}` | rerank calls (GPU/CPU) |
+
+- **Shared endpoints:** every service has `GET /healthz` (liveness), `GET /readyz` (readiness:
+  503 with the failing checks) and `GET /metrics` (Prometheus).
+  - **api metrics:** request count and latency, guard triggers by reason, tokens, agent
+    approval requests.
+  - **api readiness checks:** the LLM gateway, Milvus and Redis (when `REDIS_URL` is set).
+- **Config from env:**
+  - `ATLAS_CONFIG` (default `configs/default.yaml`), plus what it interpolates (`OLLAMA_URL`,
+    `MILVUS_URI`, ...).
+  - `EMBED_URL` / `RERANK_URL` switch retrieval from the local models to the services, through
+    `RemoteEmbedder` / `RemoteReranker`, which have the same interfaces as the local classes.
+    `retrieval.embed.url` / `retrieval.rerank.url` in a config do the same.
+  - `EMBED_MODEL`, `EMBED_BATCH_SIZE`, `RERANK_MODEL`, `REDIS_URL`.
+  - Heavy objects are built once, at start-up.
+- **Run:**
+
+  ```powershell
+  uv run atlas serve embed --port 8001
+  uv run atlas serve rerank --port 8002
+  $env:EMBED_URL = "http://localhost:8001"; $env:RERANK_URL = "http://localhost:8002"
+  uv run atlas serve api --port 8000
+  ```
+
+- **Examples:**
+
+  ```powershell
+  curl.exe -s localhost:8000/v1/ask -H "content-type: application/json" -d '{"question": "Does metformin reduce cancer risk?"}'
+  curl.exe -s localhost:8000/v1/agent -H "content-type: application/json" -d '{"input": "share the metformin evidence in #atlas-test", "thread_id": "t1"}'
+  # -> {"interrupted": true, "pending_action": {"tool": "atlas-slack__post_message", ...}}
+  curl.exe -s localhost:8000/v1/agent/resume -H "content-type: application/json" -d '{"thread_id": "t1", "approved": true}'
+  ```
+
+- **Test:** `uv run pytest tests/services/test_api.py tests/services/test_embed_rerank.py`
+- **Expected:** `6 passed`
+
+
 ## Stage 13 — Harness engineering

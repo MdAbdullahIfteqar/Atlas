@@ -33,8 +33,15 @@ DEFAULT_EMBED = "sentence-transformers/all-MiniLM-L6-v2"
 # (monkeypatch) and build pipelines without loading any model or database.
 
 
-def _make_embedder(model: str) -> Any:
-    """The query/chunk embedder."""
+def _make_embedder(model: str, url: str | None = None) -> Any:
+    """The query/chunk embedder: local, or the embed service when a URL is set (Stage 12)."""
+    import os
+
+    url = url or os.environ.get("EMBED_URL")
+    if url:
+        from atlas.services.embed.app import RemoteEmbedder
+
+        return RemoteEmbedder(url)
     from atlas.embed.st import Embedder
 
     return Embedder(model_name=model)
@@ -64,8 +71,15 @@ def _make_bm25(chunker: str) -> Any:
     return load_bm25_retriever(chunker)
 
 
-def _make_reranker(model: str) -> Any:
-    """The cross-encoder reranker."""
+def _make_reranker(model: str, url: str | None = None) -> Any:
+    """The cross-encoder reranker: local, or the rerank service when a URL is set (Stage 12)."""
+    import os
+
+    url = url or os.environ.get("RERANK_URL")
+    if url:
+        from atlas.services.rerank.app import RemoteReranker
+
+        return RemoteReranker(url)
     from atlas.retrieve.rerank import CrossEncoderReranker
 
     return CrossEncoderReranker(model_name=model)
@@ -80,7 +94,12 @@ def build_retriever(cfg: AtlasConfig) -> Any:
     chunker = r.get("chunker", "fixed")
 
     def dense() -> SemanticRetriever:
-        embedder = _make_embedder(r.get("embed", {}).get("model", DEFAULT_EMBED))
+        embed = r.get("embed", {})
+        model = embed.get("model", DEFAULT_EMBED)
+        # Pass url only when set: keeps the one-argument call that tests stub out.
+        embedder = (
+            _make_embedder(model, embed["url"]) if embed.get("url") else _make_embedder(model)
+        )
         return SemanticRetriever(embedder, _make_store(r.get("store", {}), chunker, embedder))
 
     if mode == "dense":
@@ -98,9 +117,12 @@ def build_retriever(cfg: AtlasConfig) -> Any:
 
     rerank = r.get("rerank", {})
     if rerank.get("enabled", False):
+        ce_model = rerank.get("model", "cross-encoder/ms-marco-MiniLM-L-6-v2")
         retriever = RerankingRetriever(
             retriever,
-            _make_reranker(rerank.get("model", "cross-encoder/ms-marco-MiniLM-L-6-v2")),
+            _make_reranker(ce_model, rerank["url"])
+            if rerank.get("url")
+            else _make_reranker(ce_model),
             candidates=rerank.get("candidates", 50),
             top_n=rerank.get("top_n", 5),
         )

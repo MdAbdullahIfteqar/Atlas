@@ -1004,6 +1004,49 @@ def agent(
         typer.echo(f"warning: {err}", err=True)
 
 
+SERVICES = {
+    "api": "atlas.services.api.app",
+    "embed": "atlas.services.embed.app",
+    "rerank": "atlas.services.rerank.app",
+}
+
+
+def _serve_service(name: str, host: str, port: int) -> None:
+    """Run one FastAPI service with uvicorn (config comes from env vars)."""
+    import importlib
+
+    import uvicorn
+
+    uvicorn.run(importlib.import_module(SERVICES[name]).create_app(), host=host, port=port)
+
+
+@serve_app.command("api")
+def serve_api(
+    host: Annotated[str, typer.Option(help="Bind address.")] = "0.0.0.0",
+    port: Annotated[int, typer.Option(help="Port.")] = 8000,
+) -> None:
+    """The Atlas API (RAG, agent, streaming, /healthz /readyz /metrics)."""
+    _serve_service("api", host, port)
+
+
+@serve_app.command("embed")
+def serve_embed(
+    host: Annotated[str, typer.Option(help="Bind address.")] = "0.0.0.0",
+    port: Annotated[int, typer.Option(help="Port.")] = 8001,
+) -> None:
+    """The embedding service (EMBED_MODEL, EMBED_BATCH_SIZE)."""
+    _serve_service("embed", host, port)
+
+
+@serve_app.command("rerank")
+def serve_rerank(
+    host: Annotated[str, typer.Option(help="Bind address.")] = "0.0.0.0",
+    port: Annotated[int, typer.Option(help="Port.")] = 8002,
+) -> None:
+    """The reranker service (RERANK_MODEL)."""
+    _serve_service("rerank", host, port)
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()
