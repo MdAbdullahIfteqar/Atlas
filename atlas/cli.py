@@ -826,6 +826,53 @@ def eval_agent(
         typer.echo(f"{name}: {value:.4f}")
 
 
+@eval_app.command("gate")
+def eval_gate(
+    baseline: Annotated[Path, typer.Option(help="Release baseline JSON.")] = Path(
+        "eval/baselines/release.json"
+    ),
+    thresholds: Annotated[Path, typer.Option(exists=True, help="Allowed drops.")] = Path(
+        "configs/ci/thresholds.yaml"
+    ),
+    config: Annotated[Path, typer.Option(exists=True, help="Config to evaluate.")] = Path(
+        "configs/default.yaml"
+    ),
+    now: Annotated[
+        Path | None, typer.Option(help="Precomputed metrics JSON (skip measuring).")
+    ] = None,
+) -> None:
+    """Stage 13 regression gate: exit 1 if any metric dropped more than allowed (or is missing)."""
+    import json
+
+    from atlas.eval.gate import measure, run_gate
+
+    metrics = (
+        json.loads(now.read_text(encoding="utf-8")) if now else measure(_load_or_exit(config, None))
+    )
+    code, text = run_gate(metrics, baseline, thresholds)
+    typer.echo(text)
+    raise typer.Exit(code=code)
+
+
+@eval_app.command("baseline")
+def eval_baseline(
+    write: Annotated[bool, typer.Option(help="Save to eval/baselines/release.json.")] = False,
+    release: Annotated[str, typer.Option(help="Release tag the baseline belongs to.")] = "dev",
+    config: Annotated[Path, typer.Option(exists=True, help="Config to evaluate.")] = Path(
+        "configs/default.yaml"
+    ),
+) -> None:
+    """Measure the gate's metrics; with --write, make them the new release baseline."""
+    import json
+
+    from atlas.eval.gate import measure, write_baseline
+
+    metrics = measure(_load_or_exit(config, None))
+    typer.echo(json.dumps(metrics, indent=2))
+    if write:
+        typer.echo(f"baseline written: {write_baseline(metrics, release)}")
+
+
 # `atlas mcp ...`: Atlas's MCP servers (and, from Commit 68, the MCP client).
 mcp_app = typer.Typer(help="MCP servers and client.", no_args_is_help=True)
 app.add_typer(mcp_app, name="mcp")

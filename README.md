@@ -2496,3 +2496,52 @@ Compose and Kubernetes, and measures load, failure and cost.
 
 
 ## Stage 13 — Harness engineering
+
+Stage 13 builds the harness around the model: what context it gets, which tools and permissions
+it has, the loops that check its work, and the gates that stop regressions before they ship.
+
+### Eval gate in CI
+
+- **What runs on every PR** that touches `atlas/**`, `prompts/**` or `configs/**`
+  ([.github/workflows/eval-gate.yml](.github/workflows/eval-gate.yml), command
+  `atlas eval gate`). Everything uses seed 0 and temperature 0, on
+  [eval/golden/ci_subset.jsonl](eval/golden/ci_subset.jsonl):
+  - 100 test questions, stratified like the full split (55 yes / 34 no / 11 maybe), through the
+    RAG pipeline. They're scored by accuracy, RAGAS faithfulness and DeepEval's reasoning rubric.
+  - The 30 agent tasks.
+  - The 30 guardrail cases.
+- **Gate and runners:**
+  - Each metric is compared with the release baseline. A drop bigger than allowed fails the
+    check, and so does a metric that's missing from either side.
+  - The table is posted as a PR comment.
+  - The gate uses a self-hosted GPU runner when the repository variable `HAS_GPU_RUNNER=true`.
+    Otherwise it uses GitHub's runner with [configs/ci/gate_cpu.yaml](configs/ci/gate_cpu.yaml):
+    Ollama `llama3.2:3b` in a service container and a FAISS store.
+- **Thresholds** ([configs/ci/thresholds.yaml](configs/ci/thresholds.yaml)), as the largest
+  allowed drop:
+
+  | metric | allowed drop |
+  |---|---|
+  | `accuracy/accuracy` | 0.02 |
+  | `ragas/faithfulness` | 0.03 |
+  | `deepeval/reasoning_rubric` | 0.05 |
+  | `agent/task_success_rate` | 0.05 |
+  | `guardrails/recall` | 0 |
+
+  `direction: lower` marks metrics where smaller is better.
+- **Baseline:** after tagging a release, run this on main and commit the result:
+
+  ```powershell
+  uv run atlas eval baseline --write --release v1.3
+  ```
+
+  [eval/baselines/release.json](eval/baselines/release.json) has no metrics yet, so until then
+  the gate reports every metric as missing and fails.
+- **Run locally:**
+  - `uv run atlas eval gate` measures, then compares.
+  - `uv run atlas eval gate --now metrics.json` compares metrics you already have.
+  - Output: a table of metric | baseline | now | delta | allowed | status. It exits 1 on any
+    failure and writes `eval/reports/ci_gate.md`.
+- **Test:** `uv run pytest tests/eval/test_gate.py`
+- **Expected:** `4 passed`
+
