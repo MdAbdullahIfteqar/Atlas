@@ -32,6 +32,21 @@ def build_deps(cfg: AtlasConfig, gate: Any = None, mcp_manager: Any = None) -> A
 
         register_mcp_tools(registry, mcp_manager)
     settings = {"k": (cfg.retrieval or {}).get("k", 5), **cfg.agent}
+    if settings.get(
+        "role"
+    ):  # Stage 13: tools limited to the role (configs/safety/permissions.yaml)
+        import os
+
+        from atlas.safety.permissions import Permissions, ToolPolicy
+
+        limiter = None
+        if os.environ.get("REDIS_URL"):
+            import redis
+
+            from atlas.safety.ratelimit import RateLimiter
+
+            limiter = RateLimiter(redis.Redis.from_url(os.environ["REDIS_URL"]))
+        registry.policy = ToolPolicy(settings["role"], Permissions.from_file(), limiter)
     llm = get_llm(cfg.llm)
     judge = None
     if settings.get("groundedness", True):  # on by default for the agent (Commit 73)

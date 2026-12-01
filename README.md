@@ -2615,5 +2615,43 @@ it has, the loops that check its work, and the gates that stop regressions befor
 - **Test:** `uv run pytest tests/context/test_builder.py`
 - **Expected:** `5 passed`
 
+### Tool permissions, limits, sandbox, dry-run
+
+- **Roles** ([configs/safety/permissions.yaml](configs/safety/permissions.yaml); patterns are
+  shell wildcards):
+
+  | role | may call |
+  |---|---|
+  | reader | `search_corpus`, `get_document`, `atlas-retrieval__*` |
+  | analyst | reader + `calculate`, `atlas-notes__*` |
+  | publisher | analyst + `atlas-slack__post_message`, `atlas-slack__list_channels`, `atlas-email__*`, `send_message` |
+
+  - An agent runs as `agent.role` in the config.
+  - The registry offers the model only the role's tools.
+  - `run_tool_loop` rejects any other call with "not permitted", even if the model names the tool
+    directly.
+  - Side effects still need approval on top of the role.
+- **Rate limits** (token buckets per role and tool, in Redis, so every API replica shares them):
+  - `post_message` and `send_message`: 5/hour each.
+  - `atlas-email__send_draft`: 3/day.
+  - `save_note`: 60/hour.
+  - Going over returns the tool error "rate limited".
+- **Sandbox** ([atlas/safety/sandbox.py](atlas/safety/sandbox.py)): `calculate`, and any future
+  code-execution tool, runs in a separate Python process.
+  - It talks only through JSON on stdin and stdout.
+  - Its environment is minimal: no API tokens or passwords from the parent.
+  - It has a wall-clock timeout, after which the process is killed.
+  - On Linux it also has a memory cap (`resource.setrlimit`).
+- **Dry-run:** set `ATLAS_DRY_RUN=1` and every side-effect tool returns
+  `{"dry_run": true, "would_call": ..., "args": ...}` without calling the MCP server. API agent
+  responses then carry `dry_run: true`.
+- **Audit:** every decision goes to the audit log (`data/audit/mcp.jsonl`), with approver
+  `permissions`, `ratelimit` or `dry-run` and the role. That covers allowed, denied,
+  rate-limited and dry-run calls.
+- **Test:** `uv run pytest tests/safety/test_harness_safety.py`
+- **Expected:** `5 passed` on Linux. Elsewhere `4 passed, 1 skipped`: the memory-limit half
+  needs `setrlimit`.
+
+
 
 

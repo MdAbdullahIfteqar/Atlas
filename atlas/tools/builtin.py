@@ -130,6 +130,15 @@ class CorpusTools:
         return doc
 
 
+def calculate_sandboxed(args: CalculateArgs) -> Any:
+    """safe_eval in a separate, limited process with no secrets (atlas.safety.sandbox)."""
+    from atlas.safety.sandbox import run_sandboxed
+
+    return run_sandboxed(
+        "atlas.tools.builtin:safe_eval", {"expression": args.expression}, timeout_s=5, mem_mb=200
+    )
+
+
 def send_message(args: MessageArgs) -> Any:
     """Post a message (wired to the Slack MCP server in Stage 10)."""
     raise NotImplementedError("wired to MCP in Stage 10")
@@ -145,7 +154,7 @@ def builtin_registry(corpus_tools: CorpusTools | None = None) -> ToolRegistry:
             "Search the PubMed corpus; returns the best chunks.",
             SearchArgs,
             ct.search,
-        )  # fmt: skip
+        )
     )
     reg.register(
         Tool(
@@ -153,15 +162,15 @@ def builtin_registry(corpus_tools: CorpusTools | None = None) -> ToolRegistry:
             "Get the full abstract of a document by doc_id.",
             DocumentArgs,
             ct.get_document,
-        )  # fmt: skip
+        )
     )
     reg.register(
         Tool(
             "calculate",
             "Evaluate an arithmetic expression (+ - * / ** %).",
             CalculateArgs,
-            lambda a: safe_eval(a.expression),
-        )  # fmt: skip
+            calculate_sandboxed,
+        )
     )
     reg.register(
         Tool(
@@ -170,6 +179,6 @@ def builtin_registry(corpus_tools: CorpusTools | None = None) -> ToolRegistry:
             MessageArgs,
             send_message,
             side_effect=True,
-        )  # fmt: skip
+        )
     )
     return reg

@@ -75,6 +75,19 @@ def _content(value: Any) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
 
 
+def _dry_run(tool: str, args: dict[str, Any], policy: Any) -> dict[str, Any] | None:
+    """The "would do" result when ATLAS_DRY_RUN is on (audited), else None."""
+    from atlas.safety.permissions import ToolPolicy, dry_run_enabled
+
+    if not dry_run_enabled():
+        return None
+    if policy is None:
+        from atlas.safety.permissions import Permissions
+
+        policy = ToolPolicy("none", Permissions({}))
+    return policy.dry_run(tool, args)
+
+
 def _control_flow(exc: BaseException) -> bool:
     """LangGraph's interrupt()/Command signals (GraphBubbleUp): must propagate, not be caught."""
     return any(c.__name__ == "GraphBubbleUp" for c in type(exc).__mro__)
@@ -108,6 +121,9 @@ def run_tool_loop(
             step = ToolStep(call["name"], call["arguments_json"])
             start = time.perf_counter()
             try:
+                policy = getattr(registry, "policy", None)
+                if policy is not None:  # Stage 13: the role must allow this tool at all
+                    policy.check_permitted(call["name"], call["arguments_json"])
                 args = registry.validate(call["name"], call["arguments_json"])
                 step.args = args.model_dump()
                 tool = registry.get(call["name"])
@@ -120,6 +136,19 @@ def run_tool_loop(
                         approval_gate.edited_args = None
                         args = registry.validate(call["name"], json.dumps(edited))
                         step.args = args.model_dump()
+                    if policy is not None:
+                        policy.check_rate(tool.name, step.args)  # PermissionError: rate limited
+                    dry = _dry_run(tool.name, step.args, policy)
+                    if dry is not None:  # ATLAS_DRY_RUN=1: describe the side effect, don't do it
+                        step.result = dry
+                        step.duration_s = time.perf_counter() - start
+                        steps.append(step)
+                        convo.append(
+                            ChatMessage(
+                                "tool", json.dumps(dry), tool_call_id=call["id"], name=call["name"]
+                            )
+                        )
+                        continue
                 step.result = _run_with_timeout(tool.func, args, tool.timeout_s, per_tool_retries)
                 content = _content(step.result)
             except PermissionError as exc:

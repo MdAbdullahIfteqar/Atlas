@@ -287,9 +287,12 @@ def create_app(deps: ApiDeps | None = None) -> Any:
             pending = out["__interrupt__"][0].value
             interrupts.labels(pending.get("tool", "?")).inc()
             return {"interrupted": True, "thread_id": thread_id, "pending_action": pending}
+        from atlas.safety.permissions import dry_run_enabled
+
         return {
             "interrupted": False,
             "thread_id": thread_id,
+            "dry_run": dry_run_enabled(),  # side effects were only described, not done
             "answer": out.get("answer"),
             "path": out.get("path", []),
             "tool_steps": out.get("tool_steps", []),

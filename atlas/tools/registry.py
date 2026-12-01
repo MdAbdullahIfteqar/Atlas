@@ -42,6 +42,8 @@ class ToolRegistry:
 
     def __init__(self) -> None:
         self._tools: dict[str, Tool] = {}
+        # Stage 13: an atlas.safety.permissions.ToolPolicy (role, rate limits). None = no limits.
+        self.policy: Any = None
 
     def register(self, tool: Tool) -> Tool:
         """Add a tool (a name can only be registered once)."""
@@ -73,6 +75,7 @@ class ToolRegistry:
                 },
             }
             for t in self._tools.values()
+            if self.policy is None or self.policy.visible(t.name)  # only what the role may use
         ]
 
     def validate(self, name: str, raw_args: dict[str, Any] | str) -> BaseModel:
