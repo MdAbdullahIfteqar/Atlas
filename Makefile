@@ -50,7 +50,16 @@ logs: ## Follow service logs (Ctrl-C to stop)
 # ---- Stage 12: the full stack (deploy/compose.full.yml) ----
 # With an NVIDIA GPU (nvidia-smi on the PATH), Ollama runs on it: deploy/compose.ollama-gpu.yml.
 # Force the CPU with `make docker OLLAMA_GPU=`.
-OLLAMA_GPU ?= $(if $(shell command -v nvidia-smi 2>/dev/null),-f deploy/compose.ollama-gpu.yml,)
+# Windows: make runs $(shell) through cmd.exe (no `command -v`, no /dev/null), and a 32-bit
+# make.exe sees System32 redirected to SysWOW64, so check the file itself; Sysnative is the
+# real System32 as a 32-bit process sees it.
+ifeq ($(OS),Windows_NT)
+WINDIR_ := $(subst \,/,$(SystemRoot))
+HAS_NVIDIA := $(wildcard $(WINDIR_)/System32/nvidia-smi.exe $(WINDIR_)/Sysnative/nvidia-smi.exe)
+else
+HAS_NVIDIA := $(shell command -v nvidia-smi 2>/dev/null)
+endif
+OLLAMA_GPU ?= $(if $(HAS_NVIDIA),-f deploy/compose.ollama-gpu.yml,)
 STACK := docker compose -f deploy/compose.full.yml $(OLLAMA_GPU)
 PROFILES ?= --profile cpu --profile milvus
 
