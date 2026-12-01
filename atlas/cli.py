@@ -1284,6 +1284,70 @@ def ls_prompt_experiment(
         typer.echo(f"{ref}: {result}")
 
 
+@report_app.command("production")
+def report_production(
+    week: Annotated[
+        str | None, typer.Option(help="ISO week label, e.g. 2026-W48 (default: this week).")
+    ] = None,
+    sample: Annotated[Path, typer.Option(help="Sample file.")] = Path(
+        "data/production_sample.jsonl"
+    ),
+    config: Annotated[Path, typer.Option(exists=True, help="Config with eval.judge.")] = Path(
+        "configs/default.yaml"
+    ),
+) -> None:
+    """Weekly quality report on the 2% production sample -> eval/reports/production_<week>.md."""
+    from datetime import date
+
+    from atlas.observability.feedback import write_production_report
+
+    if not sample.exists():
+        typer.echo(f"Error: no sample at {sample} yet (the API writes it)", err=True)
+        raise typer.Exit(code=1)
+    year, wk, _ = date.today().isocalendar()
+    label = week or f"{year}-W{wk:02d}"
+    cfg = _load_or_exit(config, None)
+    out = write_production_report(label, sample, cfg.eval.get("judge"))
+    typer.echo(out.read_text(encoding="utf-8"))
+
+
+@report_app.command("drift")
+def report_drift(
+    sample: Annotated[Path, typer.Option(help="Sample file.")] = Path(
+        "data/production_sample.jsonl"
+    ),
+    pushgateway: Annotated[
+        str | None, typer.Option(help="Push the gauges here (Prometheus Pushgateway URL).")
+    ] = None,
+) -> None:
+    """Daily drift: production questions/decisions vs the eval split (gauges atlas_drift_*)."""
+    import json
+
+    from atlas.data.pubmedqa import load_eval
+    from atlas.embed.st import Embedder
+    from atlas.observability.drift import compute_drift, export
+
+    rows = [json.loads(line) for line in sample.read_text(encoding="utf-8").splitlines()]
+    if not rows:
+        typer.echo("Error: the sample is empty", err=True)
+        raise typer.Exit(code=1)
+    ref = load_eval()
+    emb = Embedder()
+    report = compute_drift(
+        emb.encode([r["question"] for r in rows]),
+        emb.encode([r["question"] for r in ref[:500]]),
+        [r.get("decision") for r in rows],
+        [r["final_decision"] for r in ref],
+    )
+    registry = export(report)
+    if pushgateway:
+        from prometheus_client import push_to_gateway
+
+        push_to_gateway(pushgateway, job="atlas-drift", registry=registry)
+    for name, value in report.items():
+        typer.echo(f"atlas_drift_{name}: {value:.4f}")
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

@@ -2690,6 +2690,46 @@ it has, the loops that check its work, and the gates that stop regressions befor
 - **Test:** `uv run pytest tests/harness/test_verifier_fallback.py`
 - **Expected:** `5 passed`
 
+### Production observability
+
+- **Install the monitoring stack:** `make helm-install HELM_VALUES="-f deploy/helm/atlas/values.yaml --set monitoring.enabled=true"`.
+  - This adds kube-prometheus-stack (Prometheus and Grafana), plus a ServiceMonitor that scrapes
+    `/metrics` on api, gateway, embed, rerank and ingest-worker.
+  - The dashboard ships as a ConfigMap that Grafana loads automatically. Without the chart,
+    import [deploy/grafana/atlas-dashboard.json](deploy/grafana/atlas-dashboard.json) in Grafana
+    (Dashboards → Import).
+- **Panels (15):**
+  - **Traffic:** request rate per endpoint, p50 and p95 latency per endpoint, and tokens/s with an
+    estimated $/hour. Edit the price in the panel query.
+  - **Safety:** guard triggers by reason, tool calls by tool and status, and approval wait time.
+  - **Model serving:** gateway fallback rate and upstream errors.
+  - **Efficiency:** cache hit rate and prompt A/B assignments.
+  - **Ingestion:** throughput and dead letters.
+  - **Quality:** answer drift and user feedback.
+- **Drift** ([atlas/observability/drift.py](atlas/observability/drift.py)), via `atlas report drift`
+  as a daily CronJob, with `--pushgateway <url>` to export the gauges:
+  - `atlas_drift_embedding`: 1 − cosine between the mean production question embedding and the
+    test split's mean. 0 means the topics match.
+  - `atlas_drift_decision_l1`: the L1 distance between the production yes/no/maybe/insufficient
+    mix and the eval split's mix, from 0 to 2.
+  - `atlas_drift_off_topic_share`: the share of questions blocked as off-topic.
+- **Production sample:**
+  - The API records 2% of `/v1/ask` requests (`FEEDBACK_SAMPLE_RATE`), chosen deterministically
+    by request id.
+  - Each record is PII-redacted by the input guard first, then written to
+    `data/production_sample.jsonl`, and to the LangSmith dataset `production-sample` when a key
+    is set.
+  - `uv run atlas report production` scores the week's sample with RAGAS faithfulness
+    (groundedness) and answer relevancy, and writes `eval/reports/production_<week>.md`.
+  - The sample isn't yet sent to TruLens: the LangSmith dataset holds the same records.
+- **Feedback:** `POST /v1/feedback {request_id, score: 1|-1, comment, run_id?}`.
+  - Stored in `data/feedback.jsonl` (comments redacted) and counted in
+    `atlas_feedback_total{score}`.
+  - Sent to LangSmith as feedback when the client passes the trace's `run_id`.
+- **Test:** `uv run pytest tests/observability/test_drift_feedback.py`
+- **Expected:** `5 passed`
+
+
 
 
 

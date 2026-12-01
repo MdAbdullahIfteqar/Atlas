@@ -46,3 +46,5 @@ data/drafts/
 data/agent_checkpoints.db*
 deploy/helm/atlas/charts/
 deploy/helm/atlas/Chart.lock
+data/production_sample.jsonl
+data/feedback.jsonl

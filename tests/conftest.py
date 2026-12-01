@@ -24,3 +24,9 @@ def mlflow_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
 def _audit_to_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Audit lines from tests go to tmp_path, never to the repo's data/audit/."""
     monkeypatch.setenv("ATLAS_AUDIT_PATH", str(tmp_path / "audit" / "mcp.jsonl"))
+
+
+@pytest.fixture(autouse=True)
+def _no_production_sampling(monkeypatch: pytest.MonkeyPatch) -> None:
+    """API tests never write production samples into the repo's data/ folder."""
+    monkeypatch.setenv("FEEDBACK_SAMPLE_RATE", "0")

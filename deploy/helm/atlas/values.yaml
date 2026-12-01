@@ -187,3 +187,19 @@ autoscaling:
     cpu: false
     maxReplicas: 8
     pendingPerReplica: 500
+
+# Monitoring (Stage 13): kube-prometheus-stack plus a ServiceMonitor per Atlas service with
+# /metrics. Import deploy/grafana/atlas-dashboard.json into Grafana (or set dashboard: true to
+# ship it as a ConfigMap the Grafana sidecar loads).
+monitoring:
+  enabled: false
+  dashboard: true
+  scrapeInterval: 30s
+  targets: [api, gateway, embed, rerank, ingest-worker]
+kube-prometheus-stack:
+  grafana:
+    sidecar:
+      dashboards: {enabled: true, label: grafana_dashboard}
+  prometheus:
+    prometheusSpec:
+      serviceMonitorSelectorNilUsesHelmValues: false   # pick up our ServiceMonitors

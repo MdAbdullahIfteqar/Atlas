@@ -79,6 +79,15 @@ class IngestRequest(BaseModel):
     documents: list[IngestDoc] = Field(min_length=1, max_length=10_000)
 
 
+class FeedbackRequest(BaseModel):
+    """Thumbs up (1) or down (-1) on an answer."""
+
+    request_id: str = Field(min_length=1)
+    score: int = Field(ge=-1, le=1)
+    comment: str = Field(default="", max_length=2000)
+    run_id: str | None = None  # the LangSmith run id, when the client has it
+
+
 class ResumeRequest(BaseModel):
     """A human decision on the pending action."""
 
@@ -237,6 +246,19 @@ def create_app(deps: ApiDeps | None = None) -> Any:
 
     cache_lookups = metrics.counter("atlas_cache_lookups_total", "Semantic cache.", ["result"])
     prompt_ab = metrics.counter("atlas_prompt_ab_total", "Prompt A/B assignments.", ["prompt"])
+    tool_calls = metrics.counter("atlas_tool_calls_total", "Agent tool calls.", ["tool", "status"])
+    feedback_total = metrics.counter("atlas_feedback_total", "User feedback.", ["score"])
+    from prometheus_client import Histogram
+
+    approval_wait = Histogram(
+        "atlas_approval_wait_seconds",
+        "Time from approval request to decision.",
+        registry=metrics.registry,
+    )
+    pending_since: dict[str, float] = {}  # thread -> when its approval was requested
+    from atlas.observability.feedback import ProductionSampler, record_feedback
+
+    sampler = ProductionSampler(float(env("FEEDBACK_SAMPLE_RATE", "0.02") or 0.02))
 
     @app.post("/v1/ask")
     def ask(req: AskRequest, response: Response) -> dict[str, Any]:
@@ -266,6 +288,7 @@ def create_app(deps: ApiDeps | None = None) -> Any:
         for kind in ("prompt_tokens", "completion_tokens"):
             if answer.get(kind):
                 tokens.labels(kind).inc(answer[kind])
+        sampler.maybe_record(request_id, question, answer)  # ~2%, PII redacted
         info = deps.model_info() if deps.model_info else None
         if info:
             response.headers["x-atlas-model"] = info
@@ -290,7 +313,17 @@ def create_app(deps: ApiDeps | None = None) -> Any:
         return StreamingResponse(events(), media_type="text/event-stream")
 
     def _agent_reply(out: dict[str, Any], thread_id: str) -> dict[str, Any]:
+        import time
+
+        for step in out.get("tool_steps") or []:
+            status = (
+                "denied"
+                if step.get("approved") is False
+                else ("error" if step.get("error") else "ok")
+            )
+            tool_calls.labels(step.get("name", "?"), status).inc()
         if "__interrupt__" in out:
+            pending_since[thread_id] = time.monotonic()
             pending = out["__interrupt__"][0].value
             interrupts.labels(pending.get("tool", "?")).inc()
             return {"interrupted": True, "thread_id": thread_id, "pending_action": pending}
@@ -331,6 +364,13 @@ def create_app(deps: ApiDeps | None = None) -> Any:
         queued = state["deps"].enqueue([d.model_dump() for d in req.documents])
         return {"queued": queued}
 
+    @app.post("/v1/feedback")
+    def feedback(req: FeedbackRequest) -> dict[str, Any]:
+        """Thumbs up/down: data/feedback.jsonl, a metric, and LangSmith when run_id is given."""
+        feedback_total.labels(str(req.score)).inc()
+        entry = record_feedback(req.request_id, req.score, req.comment, req.run_id)
+        return {"recorded": True, "time": entry["time"]}
+
     @app.post("/v1/agent/resume")
     def resume(req: ResumeRequest) -> dict[str, Any]:
         from langgraph.types import Command
@@ -340,6 +380,10 @@ def create_app(deps: ApiDeps | None = None) -> Any:
         if graph is None or not graph.get_state(cfg).next:
             raise HTTPException(409, f"thread {req.thread_id!r} has no pending action")
         decision = {"approved": req.approved, "edited_args": req.edited_args}
+        import time
+
+        if req.thread_id in pending_since:
+            approval_wait.observe(time.monotonic() - pending_since.pop(req.thread_id))
         return _agent_reply(graph.invoke(Command(resume=decision), cfg), req.thread_id)
 
     return app

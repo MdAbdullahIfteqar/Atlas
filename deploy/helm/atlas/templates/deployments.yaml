@@ -113,6 +113,7 @@ metadata:
   name: atlas-{{ $name }}
   labels:
     {{- include "atlas.labels" $root | nindent 4 }}
+    {{- include "atlas.selector" (dict "name" $name) | nindent 4 }}
 spec:
   selector:
     {{- include "atlas.selector" (dict "name" $name) | nindent 4 }}
