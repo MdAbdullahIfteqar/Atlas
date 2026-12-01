@@ -88,6 +88,12 @@ class FeedbackRequest(BaseModel):
     run_id: str | None = None  # the LangSmith run id, when the client has it
 
 
+class PromptABRequest(BaseModel):
+    """Admin: the share of requests that get prompt version b (Stage 13)."""
+
+    split: float = Field(ge=0.0, le=1.0)
+
+
 class ResumeRequest(BaseModel):
     """A human decision on the pending action."""
 
@@ -363,6 +369,18 @@ def create_app(deps: ApiDeps | None = None) -> Any:
             raise HTTPException(503, "ingestion queue not configured (REDIS_URL)")
         queued = state["deps"].enqueue([d.model_dump() for d in req.documents])
         return {"queued": queued}
+
+    @app.post("/admin/prompt-ab")
+    def set_prompt_ab(req: PromptABRequest, x_api_key: str | None = Header(default=None)) -> dict:
+        """Canary for a prompt version: the share of requests that get version b."""
+        expected = env("ATLAS_ADMIN_KEY")
+        if not expected or not x_api_key or not hmac.compare_digest(x_api_key, expected):
+            raise HTTPException(401, "invalid or missing X-API-Key")
+        deps = state["deps"]
+        if not deps.prompt_ab:
+            raise HTTPException(409, "no prompt_ab configured")
+        deps.prompt_ab = {**deps.prompt_ab, "split": req.split}
+        return {"ok": True, "prompt_ab": deps.prompt_ab}
 
     @app.post("/v1/feedback")
     def feedback(req: FeedbackRequest) -> dict[str, Any]:

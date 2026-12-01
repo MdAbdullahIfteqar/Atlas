@@ -48,3 +48,4 @@ deploy/helm/atlas/charts/
 deploy/helm/atlas/Chart.lock
 data/production_sample.jsonl
 data/feedback.jsonl
+data/canary.db

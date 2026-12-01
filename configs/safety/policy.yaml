@@ -6,3 +6,6 @@ rules:
   - tool: post_message              # posting to the test channel is fine
     when: {channel: "#atlas-test"}
     decision: allow
+  - tool: post_message              # canary rollback alerts (Stage 13) go out without asking
+    when: {channel: "#atlas-approvals"}
+    decision: allow

@@ -1,0 +1,25 @@
+# Canary rollout (Stage 13): a new adapter or prompt version gets a growing share of traffic,
+# its live metrics are compared with the stable version, and it is promoted or rolled back.
+target: adapter                  # adapter | prompt
+stable: atlas-lora               # adapter model name, or <prompt_id>@<version>
+canary: atlas-lora-v2
+model_alias: atlas               # the name clients request; the gateway splits it (adapter target)
+traffic_steps: [5, 25, 50, 100]  # canary share in percent, one step at a time
+step_duration_min: 30
+min_requests: 200                # canary requests needed before a step is judged
+max_wait_factor: 2               # wait up to 2 x step_duration for min_requests, then roll back
+guards:
+  verifier_fail_rate_max_delta: 0.02   # canary - stable
+  guard_trigger_rate_max_delta: 0.02
+  p95_latency_max_ratio: 1.2           # canary / stable
+  thumbs_down_rate_max_delta: 0.03
+  error_rate_max: 0.01                 # absolute, canary only
+alert_channel: "#atlas-approvals"
+# PromQL per metric; {version} is "stable" or "canary" (the x-atlas-variant label).
+queries:
+  requests: 'sum(increase(atlas_requests_total{variant="{version}"}[{window}]))'
+  error_rate: 'sum(rate(atlas_requests_total{variant="{version}",status=~"5.."}[{window}])) / clamp_min(sum(rate(atlas_requests_total{variant="{version}"}[{window}])), 1e-9)'
+  p95_latency: 'histogram_quantile(0.95, sum by (le) (rate(atlas_request_latency_seconds_bucket{variant="{version}"}[{window}])))'
+  verifier_fail_rate: 'sum(rate(atlas_verifier_failures_total{variant="{version}"}[{window}])) / clamp_min(sum(rate(atlas_requests_total{variant="{version}"}[{window}])), 1e-9)'
+  guard_trigger_rate: 'sum(rate(atlas_guard_triggers_total{variant="{version}"}[{window}])) / clamp_min(sum(rate(atlas_requests_total{variant="{version}"}[{window}])), 1e-9)'
+  thumbs_down_rate: 'sum(increase(atlas_feedback_total{variant="{version}",score="-1"}[{window}])) / clamp_min(sum(increase(atlas_feedback_total{variant="{version}"}[{window}])), 1)'

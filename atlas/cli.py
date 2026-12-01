@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -513,9 +513,15 @@ def eval_variant(
     except RuntimeError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
-    out = run_variant(cfg, build_suites(cfg, names), limit=limit, seeds=seed_list,
-                      variant=cfg.variant or variant.upper(), workers=workers,
-                      extra_params=params)  # fmt: skip
+    out = run_variant(
+        cfg,
+        build_suites(cfg, names),
+        limit=limit,
+        seeds=seed_list,
+        variant=cfg.variant or variant.upper(),
+        workers=workers,
+        extra_params=params,
+    )
     for name, (mean, std) in out["metrics"].items():
         typer.echo(f"{name}: {mean:.4f} ± {std:.4f}")
     typer.echo(f"run_id: {out['run_id']}")
@@ -565,8 +571,12 @@ def finetune_lora(
     from atlas.finetune.lora import train_lora
 
     meta = train_lora(load_finetune_config(config, overrides))
-    typer.echo(json.dumps({k: meta[k] for k in ("trainable_pct", "final_train_loss",
-                                               "eval_loss", "train_hours")}, indent=2))  # fmt: skip
+    typer.echo(
+        json.dumps(
+            {k: meta[k] for k in ("trainable_pct", "final_train_loss", "eval_loss", "train_hours")},
+            indent=2,
+        )
+    )
 
 
 @finetune_app.command("sweep")
@@ -1203,8 +1213,15 @@ def worker_ingest(
     threads = []
     for i in range(concurrency):
         name = f"{host}-{i}"
-        worker = IngestWorker(client, get_chunker(r_cfg.get("chunker", "fixed")), embedder, store,
-                              consumer=name, bm25=ShardAppender(name), metrics=metrics)  # fmt: skip
+        worker = IngestWorker(
+            client,
+            get_chunker(r_cfg.get("chunker", "fixed")),
+            embedder,
+            store,
+            consumer=name,
+            bm25=ShardAppender(name),
+            metrics=metrics,
+        )
         t = threading.Thread(target=worker.run_forever, name=name, daemon=True)
         t.start()
         threads.append(t)
@@ -1370,6 +1387,95 @@ def report_drift(
         push_to_gateway(pushgateway, job="atlas-drift", registry=registry)
     for name, value in report.items():
         typer.echo(f"atlas_drift_{name}: {value:.4f}")
+
+
+# `atlas release ...`: canary rollouts (Stage 13).
+release_app = typer.Typer(help="Safe releases: canary rollout with automatic rollback.")
+app.add_typer(release_app, name="release")
+canary_app = typer.Typer(help="Canary rollout: start, status, abort.", no_args_is_help=True)
+release_app.add_typer(canary_app, name="canary")
+
+
+def _canary_controller(config: Path, rollout: str) -> Any:
+    """The controller wired to the gateway/API, Prometheus, Slack and MLflow from env."""
+    import os
+
+    from atlas.release.canary import (
+        CanaryController,
+        HttpRouter,
+        SqlStateStore,
+        load_canary_config,
+        prometheus_metrics,
+        promoter,
+        slack_alert,
+    )
+
+    cfg = load_canary_config(config)
+    key = os.environ.get("ATLAS_ADMIN_KEY", "")
+    if cfg["target"] == "adapter":
+        router = HttpRouter(
+            f"{os.environ.get('GATEWAY_URL', 'http://localhost:8080')}/admin/canary",
+            {"model": cfg["model_alias"], "stable": cfg["stable"], "canary": cfg["canary"]},
+            key,
+        )
+    else:
+        router = HttpRouter(
+            f"{os.environ.get('API_URL', 'http://localhost:8000')}/admin/prompt-ab",
+            {},
+            key,
+            weight_field="split",
+        )
+    store = SqlStateStore(os.environ.get("CANARY_DB_URL", "sqlite:///data/canary.db"))
+    metrics = prometheus_metrics(
+        os.environ.get("PROMETHEUS_URL", "http://localhost:9090"), cfg["queries"]
+    )
+    return CanaryController(
+        cfg,
+        router,
+        metrics,
+        slack_alert(cfg["alert_channel"]),
+        promoter(cfg),
+        store,
+        rollout_id=rollout,
+    )
+
+
+@canary_app.command("start")
+def canary_start(
+    config: Annotated[Path, typer.Option(exists=True)] = Path("configs/release/canary.yaml"),
+    rollout: Annotated[str, typer.Option(help="Rollout id (resumes if it exists).")] = "default",
+) -> None:
+    """Run (or resume) the rollout until it is promoted or rolled back."""
+    state = _canary_controller(config, rollout).run()
+    typer.echo(
+        f"{state.status}: {state.reason} (step {state.step_index + 1}, weight {state.weight}%)"
+    )
+    raise typer.Exit(code=0 if state.status == "promoted" else 1)
+
+
+@canary_app.command("status")
+def canary_status(
+    rollout: Annotated[str, typer.Option(help="Rollout id.")] = "default",
+) -> None:
+    """Where a rollout is (from the state store)."""
+    import json
+    import os
+    from dataclasses import asdict
+
+    from atlas.release.canary import SqlStateStore
+
+    state = SqlStateStore(os.environ.get("CANARY_DB_URL", "sqlite:///data/canary.db")).load(rollout)
+    typer.echo(json.dumps(asdict(state), indent=2) if state else f"no rollout {rollout!r}")
+
+
+@canary_app.command("abort")
+def canary_abort(
+    config: Annotated[Path, typer.Option(exists=True)] = Path("configs/release/canary.yaml"),
+    rollout: Annotated[str, typer.Option(help="Rollout id.")] = "default",
+) -> None:
+    """Send all traffic back to stable now."""
+    state = _canary_controller(config, rollout).abort()
+    typer.echo(f"{state.status}: weight {state.weight}%")
 
 
 # Lets `python -m atlas.cli run ...` work too.

@@ -32,7 +32,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from fastapi import Request  # module level: FastAPI must resolve the handler's annotation
+from fastapi import Header, Request  # module level: FastAPI resolves handler annotations
+from pydantic import BaseModel, Field
 
 from atlas.services.common import ServiceMetrics, add_ops_routes, env
 
@@ -106,6 +107,15 @@ class Router:
         return {u.name: u.healthy for u in self.upstreams}
 
 
+class CanaryRequest(BaseModel):
+    """Admin: the canary split for one model alias (Stage 13)."""
+
+    model: str  # the alias clients request
+    stable: str
+    canary: str
+    weight: float = Field(ge=0.0, le=1.0)
+
+
 def load_upstreams(path: str | Path) -> list[Upstream]:
     """Upstreams from the gateway YAML (${VAR:-default} values come from the environment)."""
     from atlas.config import interpolate_env
@@ -170,10 +180,38 @@ def create_app(router: Router | None = None, health_interval_s: float | None = N
         names = sorted({m for u in router.upstreams for m in u.models})
         return {"object": "list", "data": [{"id": m, "object": "model"} for m in names]}
 
+    # Canary aliases (Stage 13): {alias: {"stable": model, "canary": model, "weight": 0..1}}.
+    # A request for the alias goes to the canary model with probability `weight`.
+    canaries: dict[str, dict[str, Any]] = {}
+    variant_requests = metrics.counter(
+        "atlas_gateway_variant_requests_total",
+        "Requests per canary variant.",
+        ["alias", "variant", "status"],
+    )
+
+    @app.post("/admin/canary")
+    def set_canary(req: CanaryRequest, x_api_key: str | None = Header(default=None)) -> dict:
+        """Set the canary share for an alias (X-API-Key must equal ATLAS_ADMIN_KEY)."""
+        import hmac
+
+        expected = env("ATLAS_ADMIN_KEY")
+        if not expected or not x_api_key or not hmac.compare_digest(x_api_key, expected):
+            raise HTTPException(401, "invalid or missing X-API-Key")
+        canaries[req.model] = req.model_dump()
+        return {"ok": True, **canaries[req.model]}
+
     @app.post("/v1/chat/completions")
     async def chat(request: Request) -> Any:
+        import random
+
         body = await request.json()
         model = body.get("model", "")
+        variant = None
+        if model in canaries:  # weighted stable/canary split for this alias
+            c = canaries[model]
+            variant = "canary" if random.random() < c["weight"] else "stable"
+            model = c[variant]
+            body = {**body, "model": model}
         if not router.serves(model):
             raise HTTPException(404, f"no upstream serves model {model!r}; see GET /v1/models")
         tried: set[str] = set()
@@ -208,6 +246,11 @@ def create_app(router: Router | None = None, health_interval_s: float | None = N
                     "x-atlas-upstream": upstream.name,
                     "x-atlas-fallback": "true" if fallback else "false",
                 }
+                if variant:
+                    headers["x-atlas-variant"] = variant
+                    variant_requests.labels(
+                        body.get("model", ""), variant, str(resp.status_code)
+                    ).inc()
                 if body.get("stream"):  # pass the SSE bytes through as they arrive
 
                     async def close(r: Any = resp) -> None:

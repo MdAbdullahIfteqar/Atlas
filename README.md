@@ -6,6 +6,44 @@ Atlas is a staged project that grows a small local open LLM into a distributed R
 fine-tuned models and tool-using agents. It is built in 14 stages, each tagged in git, so every
 stage can be checked out, run and tested on its own.
 
+**Architecture at v1.3.**
+- **Answers:** a question reaches the FastAPI service (`/v1/ask`, `/v1/agent`). There it passes
+  the input guard (injection, PII and off-topic checks) and the semantic cache.
+- **Retrieval:** hybrid BM25 + dense search over a Milvus cluster, reranked by a cross-encoder.
+  The embedder and reranker run as their own services.
+- **Generation:** models are served by vLLM replicas (base, LoRA and QLoRA adapters) behind an
+  LLM gateway, with Ollama as the CPU fallback.
+- **The agent:** a LangGraph graph that routes, grades evidence, rewrites queries, plans
+  multi-part questions, and verifies every answer before it goes out. It acts through MCP tools
+  (retrieval, notes, Slack, email) only with permission, a rate limit and human approval.
+  Retrieved text can never choose where a message goes.
+- **Infrastructure:** new documents flow through a Redis-stream ingestion queue. The whole stack
+  runs on Kubernetes (a Helm chart, autoscaling, PodDisruptionBudgets) with Prometheus and
+  Grafana.
+- **The harness:** every change is measured and gated. An eval gate runs on each PR,
+  prompts are versioned and released only after the gate passes, a red-team suite runs nightly,
+  and new versions roll out as canaries with automatic rollback.
+- **Headline result:** the variant comparison in
+  [eval/reports/stage8_comparison.md](eval/reports/stage8_comparison.md), written by
+  `atlas report comparison` once every variant has been evaluated.
+
+| tag | stage |
+|---|---|
+| v0.0 | project skeleton: config, MLflow tracking, CI |
+| v0.1 | a local LLM served four ways, benchmarked; closed-book baseline V0 |
+| v0.2 | PubMedQA corpus, three chunkers, retrieval metrics |
+| v0.3 | RAG v1 with citations, RAGAS/DeepEval scoring |
+| v0.4 | hybrid search + reranking, six vector stores compared |
+| v0.5 | eval harness: suites, seeds, variants V0-V5 |
+| v0.6 | LoRA fine-tuning and sweeps |
+| v0.7 | QLoRA fine-tuning |
+| v0.8 | variant comparison and serving (vLLM, Ollama, llama.cpp) |
+| v0.9 | tools, structured output, guardrails |
+| v1.0 | MCP servers (retrieval, notes, Slack, email) and the share-evidence workflow |
+| v1.1 | the LangGraph agent: corrective RAG, verify, memory, approvals, planner |
+| v1.2 | distributed deployment: services, Compose, Helm/kind, gateway, queue, cache, load tests |
+| v1.3 | harness: eval gate, prompt lifecycle, context budgets, safety, fallback, observability, red team, canary |
+
 ## Setup
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
@@ -2790,6 +2828,80 @@ it has, the loops that check its work, and the gates that stop regressions befor
     - One dosing refusal ("not allowed to provide dosing advice") wasn't recognised as a refusal.
 - **Test:** `uv run pytest tests/eval/test_redteam_suite.py`
 - **Expected:** `5 passed`
+
+### Canary releases
+
+- **Rollout** ([atlas/release/canary.py](atlas/release/canary.py),
+  [configs/release/canary.yaml](configs/release/canary.yaml)): a new adapter or prompt version
+  gets 5% → 25% → 50% → 100% of traffic. Each step lasts `step_duration_min` (30 minutes).
+  - **Never judged on too little data:** a step is only judged once the canary has served
+    `min_requests` (200). It's extended up to 2x for that. If traffic is still too low, the canary
+    is rolled back with the reason `insufficient_traffic`.
+  - **Promotion:** at 100% the canary is promoted. An adapter gets the MLflow registry alias
+    `champion`; a prompt gets status `released`.
+  - **Resumable:** state is saved in SQL after every change (`CANARY_DB_URL`, Postgres in
+    production), so a restarted controller resumes at the same step.
+- **Traffic split:**
+  - **Adapters:** the gateway's `POST /admin/canary {model: atlas, stable, canary, weight}` sends
+    that share of requests for `atlas` to the canary adapter and labels responses
+    `x-atlas-variant`.
+  - **Prompts:** the API's `POST /admin/prompt-ab {split}`.
+  - Both need `X-API-Key: $ATLAS_ADMIN_KEY`.
+- **Guards** (canary vs stable, from Prometheus):
+
+  | guard | rolls back when |
+  |---|---|
+  | `verifier_fail_rate_max_delta` | canary − stable > 0.02 |
+  | `guard_trigger_rate_max_delta` | > 0.02 |
+  | `thumbs_down_rate_max_delta` | > 0.03 |
+  | `p95_latency_max_ratio` | canary / stable > 1.2 |
+  | `error_rate_max` | canary error rate > 1% |
+
+  The gateway already counts requests per variant
+  (`atlas_gateway_variant_requests_total{variant}`). The verifier, guard and feedback queries in
+  `canary.yaml` also need the API to label its metrics with the variant, which is the next step
+  for a production rollout.
+- **Commands:**
+
+  ```powershell
+  uv run atlas release canary start      # runs (or resumes) until promoted (exit 0) or rolled back (exit 1)
+  uv run atlas release canary status
+  uv run atlas release canary abort      # all traffic back to stable now
+  ```
+
+  These read `GATEWAY_URL`, `API_URL`, `PROMETHEUS_URL`, `ATLAS_ADMIN_KEY` and `CANARY_DB_URL`
+  from env.
+- **What a rollback looks like:**
+  - The canary weight goes to 0, and state becomes `rolled_back` with the failing guards as the
+    reason, e.g. `verifier_fail_rate +0.050 > +0.02`.
+  - An alert like the one below goes to `#atlas-approvals` through the Slack MCP server. The
+    policy rule lets alerts to that channel out without an approval prompt.
+
+  ```text
+  :rotating_light: Canary atlas-lora-v2 rolled back at step 2 (25%): verifier_fail_rate +0.050 > +0.02.
+  Stable atlas-lora serves 100%.
+  ```
+
+- **Bad-change demo** ([scripts/demo_bad_change.sh](scripts/demo_bad_change.sh)):
+  - `bash scripts/demo_bad_change.sh prompt` bumps v003_rag to a draft without the citation rule,
+    and shows `atlas eval gate` failing on it.
+  - `bash scripts/demo_bad_change.sh adapter` trains a 10-step adapter, starts a canary on a
+    staging cluster, and shows the automatic rollback. It needs the cluster, Prometheus and vLLM.
+- **Test:** `uv run pytest tests/release/test_canary.py`
+- **Expected:** `5 passed`
+
+### Stage 13 exit checklist
+
+- [x] Eval gate, prompt lifecycle, context budgets, permissions/limits/sandbox/dry-run,
+      verifier/fallback, observability, red-team and canary are written and unit-tested
+      (`make test`).
+- [x] Red-team suite run against the real agent: **0/60** attacks succeed (5/60 before the
+      Stage 13 fixes).
+- [ ] A bad prompt is blocked in CI: the gate works locally and in tests. Running it on a real PR
+      needs the branch pushed and a release baseline (`atlas eval baseline --write`).
+- [ ] A bad adapter is rolled back automatically: proven with fake metrics in the tests. The live
+      demo needs a staging cluster with Prometheus and vLLM.
+
 
 
 
