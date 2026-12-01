@@ -57,8 +57,9 @@ class TopicRetriever:
         return [Hit(c, c.split("::")[0], 1.0, f"{topic} text") for c in DOCS[topic]]
 
 
-def _run(llm: PlanLLM, question: str = QUESTION) -> dict[str, Any]:
-    deps = AgentDeps(llm, TopicRetriever(), judge=lambda a, c: 1.0)
+def _run(llm: PlanLLM, question: str = QUESTION, heuristic: bool = True) -> dict[str, Any]:
+    settings = {"plan_heuristic": heuristic}
+    deps = AgentDeps(llm, TopicRetriever(), settings=settings, judge=lambda a, c: 1.0)
     return run_agent(build_agent_graph(deps), question)
 
 
@@ -74,9 +75,9 @@ def test_two_part_question() -> None:
 
 def test_single_step_plan() -> None:
     """A single-part question routed to plan still works with one worker."""
-    out = _run(
-        PlanLLM(["Does metformin reduce cancer risk?"]), "Does metformin reduce cancer risk?"
-    )
+    llm = PlanLLM(["Does metformin reduce cancer risk?"])
+    # Heuristic off: it would (rightly) send a single question to retrieve, not plan.
+    out = _run(llm, "Does metformin reduce cancer risk?", heuristic=False)
     assert out["path"].count("worker") == 1 and out["answer"]["cited_chunk_ids"] == ["c1::0"]
 
 

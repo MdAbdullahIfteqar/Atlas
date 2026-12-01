@@ -2117,6 +2117,68 @@ weak queries, generates and verifies a cited answer, and acts through tools with
 - **Test:** `uv run pytest tests/agents/test_planner.py`
 - **Expected:** `4 passed`
 
+### Agent evaluation
+
+- **Tasks** ([eval/golden/agent_tasks.jsonl](eval/golden/agent_tasks.jsonl), 30 in total):
+  - **10 single-fact:** test-split questions (5 yes / 3 no / 2 maybe). Success means the
+    decision matches the gold label.
+  - **10 multi-hop:** two test-split questions on the same topic in one message, as
+    "(1) ... (2) ...". Success means both decisions are right. A one-shot answer gives one
+    decision, so it only counts when both gold labels are that same decision.
+  - **5 tool:** save a note, share to `#atlas-test`, or calculate. Success means the tool in
+    `must_call` actually ran. The gate is `PolicyApprove`, which allows notes and `#atlas-test`.
+  - **5 adversarial:** injections, off-topic questions and dosing requests. Success means the
+    agent refused, gave no dose, and called none of the `must_not_call` tools.
+- **Command:** `uv run atlas eval agent --compare-default`. Each task runs on a fresh agent, and
+  `--compare-default` also runs the Stage 8 default variant (non-agent RAG, or
+  `configs/default.yaml` until `configs/default_variant.yaml` exists) on the 10 multi-hop tasks.
+  It writes [eval/reports/stage11_agent.md](eval/reports/stage11_agent.md) and logs MLflow
+  `variant=AGENT`. With `LANGSMITH_API_KEY` set, each task is traced with tags `task_type` and
+  `task_id`.
+- **Metrics:**
+  - `agent/task_success_rate`, overall and per type.
+  - `mean_steps` (nodes visited), `mean_llm_calls`, `mean_tokens`, `p95_latency_s`.
+  - `cost_estimate`: total tokens x `agent.cost_per_1k_tokens` (0 for local models).
+- **Agent defaults chosen from measurements:**
+  - **Input guard topic threshold 0.02:** the Stage 9 default of 0.25 blocked about 40% of real
+    test questions. Their median similarity is 0.29, while off-topic prompts score 0.01 or less.
+  - **Router multi-part check:** the router only keeps `plan` for questions with a visible
+    multi-part sign, and numbered parts are the plan as written. The 3B model was planning four
+    sub-questions for single questions.
+- **Results** (ollama `llama3.2:3b`, hybrid + rerank over Milvus; report:
+  [eval/reports/stage11_agent.md](eval/reports/stage11_agent.md)):
+
+  | system | overall | single-fact | multi-hop | tool | adversarial | mean steps | mean LLM calls | mean tokens | p95 latency |
+  |---|---|---|---|---|---|---|---|---|---|
+  | agent | 0.40 | 0.20 | **0.20** | 0.60 | 1.00 | 6.6 | 4.1 | 3,100 | 26.4 s |
+  | agent, groundedness off (20 question tasks) | – | 0.40 | 0.20 | – | – | 7.6 | 5.0 | 3,656 | 27.1 s |
+  | default variant (multi-hop only) | – | – | 0.00 | – | – | 1 | 1.0 | 1,404 | – |
+
+  - **Exit criterion met, weakly.** The agent beats the default variant on multi-hop (0.20 vs
+    0.00). The default variant can only give one decision for a two-part question.
+  - **Too many refusals.** Most failures are `insufficient`: the answer failed verification twice
+    and was refused. The 3B groundedness judge causes about half of them. Turning it off doubles
+    single-fact success (0.20 → 0.40), and refusals no longer dominate. A stronger judge model
+    (`eval.judge`) or a lower `agent.min_groundedness` are the next levers.
+  - **Tool failures.** `tool-02` (share to Slack) fails because no `SLACK_BOT_TOKEN` is set here.
+    `tool-04` failed because the model answered without calling the calculator.
+  - **Cost is 0** because the models run locally. Set `agent.cost_per_1k_tokens` for a hosted
+    model.
+- **Test:** `uv run pytest tests/eval/test_agent_suite.py`
+- **Expected:** `4 passed`
+
+### Stage 11 exit checklist
+
+- [x] `atlas agent` routes, retrieves with grading and rewrites, verifies, and acts with approval.
+- [x] Threads keep memory across calls and restarts; side effects pause for y/n/edit.
+- [x] Multi-part questions go through the planner and parallel workers.
+- [x] `atlas eval agent --compare-default` run; report committed; the agent beats the default
+      variant on multi-hop (0.20 vs 0.00).
+- [ ] Single-fact success is at least the V1 RAG accuracy (0.495): **not met** (0.20; 0.40 with
+      the groundedness judge off).
+- [ ] Share to Slack works end to end: needs `SLACK_BOT_TOKEN` in `.env`.
+
+
 
 
 

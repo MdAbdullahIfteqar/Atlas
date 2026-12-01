@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.graph.message import add_messages
 
-Route = Literal["direct", "retrieve", "tool", "plan"]
+Route = Literal["direct", "retrieve", "tool", "plan", "refuse"]
 
 
 def append_or_reset(old: list[Any] | None, new: list[Any] | None) -> list[Any]:
@@ -55,6 +55,7 @@ class AgentDeps:
     gate: Any = None  # ApprovalGate for side-effect tools
     settings: dict[str, Any] = field(default_factory=dict)  # grade_threshold, k, ...
     judge: Any = None  # groundedness judge(answer, contexts) -> 0..1; None = check off
+    input_guard: Any = None  # Stage 9 InputGuard; a blocked message is refused before routing
 
     def get(self, key: str, default: Any) -> Any:
         """A setting with a default."""

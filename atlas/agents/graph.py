@@ -29,10 +29,13 @@ from atlas.agents.nodes.retrieval import (
     retrieve,
     rewrite_query,
 )
-from atlas.agents.nodes.router import route_question
+from atlas.agents.nodes.router import refuse, route_question
 from atlas.agents.state import AgentDeps, AgentState
 
-ROUTE_TO_NODE = {"direct": "direct_answer", "retrieve": "retrieve", "tool": "act", "plan": "plan"}
+ROUTE_TO_NODE = {
+    "direct": "direct_answer", "retrieve": "retrieve", "tool": "act", "plan": "plan",
+    "refuse": "refuse",  # set by the input guard, never by the model
+}  # fmt: skip
 # Per-turn fields cleared at the start of every run (a thread keeps messages, not these).
 TURN_RESET: dict[str, Any] = {
     "queries": [], "documents": [], "grades": [], "rewrites": 0, "answer": None,
@@ -69,7 +72,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any = None) -> Any:
     """The compiled agent graph; with a checkpointer, runs need {"configurable": {"thread_id"}}."""
     g = StateGraph(AgentState)
     for name, fn in [("router", route_question), ("direct_answer", direct_answer), ("act", act),
-                     ("plan", plan), ("synthesize", synthesize)]:  # fmt: skip
+                     ("plan", plan), ("synthesize", synthesize), ("refuse", refuse)]:  # fmt: skip
         g.add_node(name, partial(fn, deps=deps))
     g.add_node("worker", make_worker(build_rag_subgraph(deps)))
     _add_rag_nodes(g, deps)
@@ -80,7 +83,7 @@ def build_agent_graph(deps: AgentDeps, checkpointer: Any = None) -> Any:
     )
     g.add_conditional_edges("plan", fan_out, ["worker"])
     g.add_edge("worker", "synthesize")
-    for name in ("direct_answer", "act", "finalize", "synthesize"):
+    for name in ("direct_answer", "act", "finalize", "synthesize", "refuse"):
         g.add_edge(name, END)
     return g.compile(checkpointer=checkpointer)
 

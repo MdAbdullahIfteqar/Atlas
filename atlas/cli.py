@@ -808,6 +808,24 @@ def eval_stage9(
         typer.echo(f"{name}: {value:.4f}")
 
 
+@eval_app.command("agent")
+def eval_agent(
+    config: Annotated[Path, typer.Option(exists=True, help="Config for the agent.")] = Path(
+        "configs/default.yaml"
+    ),
+    compare_default: Annotated[
+        bool, typer.Option(help="Also run the default variant (non-agent RAG) on multi-hop.")
+    ] = False,
+    limit: Annotated[int | None, typer.Option(help="Only the first N tasks.")] = None,
+    mcp: Annotated[bool, typer.Option(help="Connect the MCP servers for tool tasks.")] = True,
+) -> None:
+    """Stage 11: the 30-task agent suite -> eval/reports/stage11_agent.md (MLflow variant=AGENT)."""
+    from atlas.eval.stage11 import run_agent_eval
+
+    for name, value in run_agent_eval(config, compare_default, limit, mcp).items():
+        typer.echo(f"{name}: {value:.4f}")
+
+
 # `atlas mcp ...`: Atlas's MCP servers (and, from Commit 68, the MCP client).
 mcp_app = typer.Typer(help="MCP servers and client.", no_args_is_help=True)
 app.add_typer(mcp_app, name="mcp")

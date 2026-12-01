@@ -7,26 +7,26 @@ servers:
   - name: atlas-retrieval
     transport: stdio
     command: uv
-    args: [run, atlas, mcp, serve, retrieval]
+    args: [run, --no-sync, atlas, mcp, serve, retrieval]   # --no-sync: never re-install at startup
     enabled: true
     side_effect_tools: []
   - name: atlas-notes
     transport: stdio
     command: uv
-    args: [run, atlas, mcp, serve, notes]
+    args: [run, --no-sync, atlas, mcp, serve, notes]   # --no-sync: never re-install at startup
     enabled: true
     side_effect_tools: [save_note]
   - name: atlas-slack
     transport: stdio
     command: uv
-    args: [run, atlas, mcp, serve, slack]
+    args: [run, --no-sync, atlas, mcp, serve, slack]   # --no-sync: never re-install at startup
     env_from: [SLACK_BOT_TOKEN]          # passed through from Atlas's environment
     enabled: true
     side_effect_tools: [post_message]
   - name: atlas-email
     transport: stdio
     command: uv
-    args: [run, atlas, mcp, serve, email]
+    args: [run, --no-sync, atlas, mcp, serve, email]   # --no-sync: never re-install at startup
     env_from: [EMAIL_USER, EMAIL_APP_PASSWORD]
     enabled: false                       # enable once the email config is filled in
     side_effect_tools: [send_draft]

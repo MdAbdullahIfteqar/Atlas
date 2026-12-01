@@ -78,7 +78,16 @@ def generate(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
         feedback = f"Your previous answer failed these checks: {reasons}. " + RETRY_HINT
         messages.append(ChatMessage("user", feedback))
     parsed, _, _ = generate_structured(deps.llm, messages, AtlasAnswer)
-    return {"answer": parsed.model_dump() if parsed else None, "path": ["generate"]}
+    if parsed is None:
+        return {"answer": None, "path": ["generate"]}
+    answer = parsed.model_dump()
+    # As in Stage 9's JSON RAG: drop ids the model made up, if at least one real one remains.
+    # An answer with no real citation keeps them, so verify still fails it (invalid_citation).
+    known = {d["chunk_id"] for d in docs}
+    real = [c for c in answer["cited_chunk_ids"] if c in known]
+    if real:
+        answer["cited_chunk_ids"] = real
+    return {"answer": answer, "path": ["generate"]}
 
 
 def _guard(deps: AgentDeps) -> Any:

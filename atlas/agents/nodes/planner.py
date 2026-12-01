@@ -2,7 +2,8 @@
 
     plan --Send(worker, step) x N--> worker (corrective RAG + generate + verify) --> synthesize
 
-The plan has 1-4 steps: a model that returns more is truncated to the first 4 (MAX_STEPS),
+Parts written as "(1) ... (2) ..." are the plan as they are. Otherwise the model plans
+1-4 steps: a model that returns more is truncated to the first 4 (MAX_STEPS),
 and an unparseable plan falls back to one step, the question itself. Workers run in parallel
 (LangGraph's Send API); each runs the worker subgraph on its sub-question and appends one
 entry to state.sub_answers. synthesize combines them (prompt v011_synthesize) and keeps only
@@ -12,6 +13,7 @@ citations that some sub-answer actually had.
 # Read type hints lazily, as in the other atlas modules.
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from langgraph.types import Send
@@ -31,6 +33,33 @@ PLAN_SYSTEM = (
 )
 
 
+NUMBERED = re.compile(r"\((\d)\)\s*(.+?)(?=\s*\(\d\)|$)", re.DOTALL)
+
+
+def numbered_parts(question: str) -> list[str]:
+    """Parts written as "(1) ... (2) ..." (at least two), else []."""
+    parts = [m.group(2).strip() for m in NUMBERED.finditer(question)]
+    return parts if len(parts) >= 2 else []
+
+
+SECOND_QUESTION = re.compile(
+    r"\band (does|do|is|are|can|could|should|will|what|how|which|when|why)\b",
+    re.IGNORECASE,
+)
+
+
+def looks_multi_part(question: str) -> bool:
+    """A visible sign of several parts: numbered parts, 2+ question marks, a second question
+    joined by "and does/is/what ...", or a comparison."""
+    q = question.lower()
+    return (
+        bool(numbered_parts(question))
+        or question.count("?") >= 2
+        or bool(SECOND_QUESTION.search(question))
+        or any(w in q for w in ("compare", " versus ", " vs ", " vs. "))
+    )
+
+
 class Plan(BaseModel):
     """Planner reply (any length is accepted, then truncated to MAX_STEPS)."""
 
@@ -38,11 +67,13 @@ class Plan(BaseModel):
 
 
 def plan(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
-    """Sub-questions for the question (1-4)."""
-    msgs = [ChatMessage("system", PLAN_SYSTEM), ChatMessage("user", state["question"])]
-    parsed, _, _ = generate_structured(deps.llm, msgs, Plan)
+    """Sub-questions for the question (1-4); numbered parts are used as-is, no model call."""
     update: dict[str, Any] = {"path": ["plan"]}
-    steps = [s.strip() for s in (parsed.steps if parsed else []) if s.strip()]  # type: ignore[attr-defined]
+    steps = numbered_parts(state["question"])
+    if not steps:
+        msgs = [ChatMessage("system", PLAN_SYSTEM), ChatMessage("user", state["question"])]
+        parsed, _, _ = generate_structured(deps.llm, msgs, Plan)
+        steps = [s.strip() for s in (parsed.steps if parsed else []) if s.strip()]  # type: ignore[attr-defined]
     if not steps:
         steps = [state["question"]]
         update["errors"] = ["plan: invalid output, using the question as the only step"]

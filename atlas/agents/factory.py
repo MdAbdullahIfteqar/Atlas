@@ -14,6 +14,8 @@ from typing import Any
 from atlas.agents.state import AgentDeps
 from atlas.config import AtlasConfig
 
+AGENT_TOPIC_THRESHOLD = 0.02
+
 
 def build_deps(cfg: AtlasConfig, gate: Any = None, mcp_manager: Any = None) -> AgentDeps:
     """LLM, retriever (hybrid + rerank by default), tool registry and settings from cfg."""
@@ -37,4 +39,14 @@ def build_deps(cfg: AtlasConfig, gate: Any = None, mcp_manager: Any = None) -> A
 
         judge_cfg = (cfg.eval or {}).get("judge")
         judge = llm_groundedness_judge(get_llm(LLMConfig(**judge_cfg)) if judge_cfg else llm)
-    return AgentDeps(llm, retriever, None, registry, gate or AutoDeny(), settings, judge)
+    from atlas.guardrails.input import build_input_guard
+
+    # Injection + PII + off-topic by default (the topic check needs the Stage 9 centroid).
+    # Topic threshold 0.02, not the Stage 9 default 0.25: measured on 300 test questions,
+    # 0.25 blocked ~40% of real biomedical questions (median similarity 0.29, p1 0.03), while
+    # clearly off-topic prompts score <= 0.01.
+    topic = {"enabled": True, "threshold": AGENT_TOPIC_THRESHOLD}
+    guard_cfg = cfg.guardrails.get("input") or {"mode": "block", "topic": topic}
+    deps = AgentDeps(llm, retriever, None, registry, gate or AutoDeny(), settings, judge)
+    deps.input_guard = build_input_guard(guard_cfg)
+    return deps
