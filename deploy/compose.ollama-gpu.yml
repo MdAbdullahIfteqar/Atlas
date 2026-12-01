@@ -1,0 +1,12 @@
+# Ollama on the NVIDIA GPU: an override for deploy/compose.full.yml.
+#   docker compose -f deploy/compose.full.yml -f deploy/compose.ollama-gpu.yml ...
+# `make docker` adds it automatically when nvidia-smi is on the PATH. Without it Ollama runs on
+# the CPU in Docker, where a 3B model answers in minutes and /v1/ask times out (120 s).
+# Needs Docker Desktop with WSL 2 (Windows) or the NVIDIA Container Toolkit (Linux); check with
+#   docker run --rm --gpus all --entrypoint nvidia-smi ollama/ollama:0.12.6
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]

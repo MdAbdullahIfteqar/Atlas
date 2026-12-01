@@ -1,4 +1,5 @@
 # The whole Atlas stack on one machine: a rehearsal for Kubernetes (Stage 12).
+#   make docker                           # build + start everything + wait (one command)
 #   make build-images                     # build api, embed, rerank, mcp images
 #   make stack-up                         # cpu profile (Ollama) + milvus profile
 #   make stack-smoke                      # waits for /readyz, then one /v1/ask
@@ -44,10 +45,22 @@ services:
       redis: {condition: service_healthy}
       ollama: {condition: service_healthy, required: false}
       milvus: {condition: service_healthy, required: false}
+      milvus-load: {condition: service_completed_successfully, required: false}
     healthcheck:
       <<: *py-health
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
     restart: unless-stopped
+
+  milvus-load:                     # one-shot: copies the local FAISS index into an empty Milvus
+    image: atlas-api:latest
+    profiles: ["milvus"]
+    command: ["python", "scripts/load_milvus.py", "--uri", "http://milvus:19530"]
+    volumes:
+      - ../scripts:/app/scripts:ro
+      - ../data:/app/data:ro       # reads data/processed/index_faiss_fixed
+    depends_on:
+      milvus: {condition: service_healthy}
+    restart: "no"
 
   embed:
     image: atlas-embed:latest
@@ -55,6 +68,9 @@ services:
     environment:
       EMBED_MODEL: sentence-transformers/all-MiniLM-L6-v2
       EMBED_BATCH_SIZE: "64"
+    # Writable scratch for images built before the EMBED_CACHE_DIR fix, whose embedder writes
+    # a cache to /app/data/processed at start-up (the image has no writable /app/data).
+    tmpfs: ["/app/data:uid=10001,gid=10001"]
     healthcheck:
       <<: *py-health
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/readyz')"]
@@ -101,11 +117,13 @@ services:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8765), 2)"]
     restart: unless-stopped
 
-  mcp-slack:
+  mcp-slack:                       # opt-in: needs SLACK_BOT_TOKEN in .env (it exits without one)
     image: atlas-mcp:latest
+    profiles: ["slack"]            # make docker PROFILES="--profile cpu --profile milvus --profile slack"
     command: ["atlas", "mcp", "serve", "slack", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
     environment:
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}   # from .env only; this server sees no other secret
+    volumes: ["../configs:/app/configs:ro"]   # configs/mcp/slack.yaml: allowed channels, dry_run
     healthcheck:
       <<: *py-health
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8765), 2)"]

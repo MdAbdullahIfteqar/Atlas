@@ -10,12 +10,16 @@ FROM python:${PYTHON_VERSION}-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /usr/local/bin/uv
 # compile .pyc now (faster start), copy files instead of hard-linking (separate layers),
 # and use this image's Python rather than downloading one.
+# UV_HTTP_TIMEOUT: uv's 30 s default timed out on slow wheel downloads (pydantic-core).
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
-    DISABLE_SQLALCHEMY_CEXT=1
+    DISABLE_SQLALCHEMY_CEXT=1 UV_HTTP_TIMEOUT=600
 WORKDIR /app
 # Dependencies first (cached until pyproject.toml / uv.lock change), then the project itself.
-COPY pyproject.toml uv.lock README.md ./
+# README.md comes later (the project build needs it, the dependencies don't), so editing the
+# README no longer invalidates the cached dependency layer.
+COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
+COPY README.md ./
 COPY atlas ./atlas
 COPY prompts ./prompts
 RUN uv sync --frozen --no-dev

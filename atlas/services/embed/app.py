@@ -1,6 +1,6 @@
 """Embedding service: POST /embed {texts} -> {vectors, dim, model}.
 
-    uv run atlas serve embed --port 8001        # EMBED_MODEL, EMBED_BATCH_SIZE from env
+    uv run atlas serve embed --port 8001     # env: EMBED_MODEL, EMBED_BATCH_SIZE, EMBED_CACHE_DIR
 
 The model loads once at start-up (lifespan); requests are split into batches of
 EMBED_BATCH_SIZE (64) so one huge request can't exhaust GPU memory.
@@ -37,7 +37,13 @@ def create_app(embedder: Any = None) -> Any:
         if state["embedder"] is None:  # heavy: build once, not per request
             from atlas.embed.st import Embedder
 
-            state["embedder"] = Embedder(model_name=env("EMBED_MODEL", DEFAULT_MODEL))
+            # No disk cache unless EMBED_CACHE_DIR is set: the service is stateless, and its
+            # image has no writable /app/data (the default cache location), which crashed
+            # start-up in Docker.
+            state["embedder"] = Embedder(
+                model_name=env("EMBED_MODEL", DEFAULT_MODEL),
+                cache_dir=env("EMBED_CACHE_DIR") or None,
+            )
         yield
 
     app = FastAPI(title="atlas-embed", lifespan=lifespan)

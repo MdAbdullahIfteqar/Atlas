@@ -35,9 +35,12 @@ def _env(service: dict[str, Any]) -> dict[str, str]:
 def test_compose_health_dependencies_and_secrets() -> None:
     """Healthchecks everywhere, api waits for healthy embed/rerank/redis, no secret literals."""
     services = _services()
-    long_running = {n: s for n, s in services.items() if n != "ollama-pull"}  # one-shot job
+    one_shot = {"ollama-pull", "milvus-load"}  # jobs that run once and exit
+    long_running = {n: s for n, s in services.items() if n not in one_shot}
     assert all("healthcheck" in s for s in long_running.values()), "every service needs one"
     deps = services["api"]["depends_on"]
+    # The API starts only after Milvus is filled from the FAISS index (first start).
+    assert deps["milvus-load"]["condition"] == "service_completed_successfully"
     for name in ("embed", "rerank", "redis"):
         assert deps[name]["condition"] == "service_healthy"
     for name, service in services.items():

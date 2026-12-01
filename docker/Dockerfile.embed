@@ -11,9 +11,12 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
     DISABLE_SQLALCHEMY_CEXT=1 UV_HTTP_TIMEOUT=600
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md ./
+# README.md comes later (the project build needs it, the dependencies don't), so editing the
+# README no longer invalidates the cached dependency layer.
+COPY pyproject.toml uv.lock ./
 # --extra hf: torch + sentence-transformers.
 RUN uv sync --frozen --no-dev --extra hf --no-install-project
+COPY README.md ./
 COPY atlas ./atlas
 COPY prompts ./prompts
 RUN uv sync --frozen --no-dev --extra hf

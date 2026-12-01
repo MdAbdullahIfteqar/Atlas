@@ -8,7 +8,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 CONFIG ?= configs/hello.yaml
 
 # These targets are commands, not files, so make always runs them.
-.PHONY: install lint test test-all run eval eval-compare eval-all up down logs \n	build-images stack-up stack-down stack-smoke kind-up helm-install helm-test
+.PHONY: install lint test test-all run eval eval-compare eval-all up down logs \n	build-images stack-up stack-down stack-smoke docker docker-logs docker-ps kind-up helm-install helm-test
 
 install: ## Create .venv and install every dependency from uv.lock
 	uv sync
@@ -48,7 +48,10 @@ logs: ## Follow service logs (Ctrl-C to stop)
 	$(COMPOSE) logs -f
 
 # ---- Stage 12: the full stack (deploy/compose.full.yml) ----
-STACK := docker compose -f deploy/compose.full.yml
+# With an NVIDIA GPU (nvidia-smi on the PATH), Ollama runs on it: deploy/compose.ollama-gpu.yml.
+# Force the CPU with `make docker OLLAMA_GPU=`.
+OLLAMA_GPU ?= $(if $(shell command -v nvidia-smi 2>/dev/null),-f deploy/compose.ollama-gpu.yml,)
+STACK := docker compose -f deploy/compose.full.yml $(OLLAMA_GPU)
 PROFILES ?= --profile cpu --profile milvus
 
 build-images: ## Build the api, embed, rerank and mcp images
@@ -62,6 +65,21 @@ stack-down: ## Stop the full stack (volumes are kept)
 
 stack-smoke: ## Wait for /readyz, then one /v1/ask that must return a decision
 	bash scripts/smoke.sh http://localhost:8000
+
+# One command for everything: rebuild the light images (api, mcp: they carry the app code),
+# start every service, load Milvus on the first run, pull the Ollama model, then wait until the
+# API answers. embed/rerank (12 GB each, torch + CUDA) are built only when missing: `up` builds
+# a missing image; `make build-images` rebuilds them on purpose.
+docker: ## Build and start the whole stack, then wait until http://localhost:8000 is ready
+	$(STACK) build api mcp-retrieval
+	$(STACK) $(PROFILES) up -d
+	bash scripts/stack_wait.sh http://localhost:8000
+
+docker-logs: ## Follow the stack's logs (Ctrl-C to stop)
+	$(STACK) $(PROFILES) logs -f --tail 50
+
+docker-ps: ## The stack's containers and their health
+	$(STACK) $(PROFILES) ps
 
 # ---- Stage 12: Kubernetes on kind (deploy/kind, deploy/helm/atlas) ----
 HELM_VALUES ?= -f deploy/helm/atlas/values.yaml

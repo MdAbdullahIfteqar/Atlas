@@ -106,7 +106,7 @@ Run `uv run atlas <command> --help` to see the options of any command.
 |---|---|
 | `make up` | Postgres and MLflow (http://localhost:5000), from `deploy/docker-compose.yml` |
 | `docker compose -f deploy/docker-compose.yml --profile milvus up -d milvus` | Milvus, which the default config uses |
-| `make build-images`, then `make stack-up` | The whole stack in containers (API, embed, rerank, MCP, Redis, Milvus, Ollama). See [5.2](#52-the-full-stack-in-docker) |
+| `make docker` | The whole stack in containers (API, embed, rerank, MCP, Redis, Postgres, Milvus, MLflow, Ollama) in one command. See [5.2](#52-the-full-stack-in-docker) |
 | `make down`, `make stack-down` | Stop them (volumes are kept) |
 
 ### 2.5 Check that everything works
@@ -235,29 +235,60 @@ Otherwise it loads both models in its own process.
 
 ### 5.2 The full stack in Docker
 
-`deploy/compose.full.yml`. Only the API is published on the host; everything else talks over
-the Compose network by service name.
+`deploy/compose.full.yml`. One command builds the images, starts every service and waits
+until the API answers:
 
 ```powershell
-make build-images
+make docker
 ```
 
-```powershell
-make stack-up
-```
+Then open http://localhost:8000/. Only the API is published on the host; everything else talks
+over the Compose network by service name. Stop the local `atlas serve api` first, because both
+use port 8000.
 
-```powershell
-make stack-smoke
-```
+How long it takes:
+- **First run: about 10–20 minutes.** The images are built, the embed and rerank models
+  download, `milvus-load` copies the local FAISS index (about 38,000 chunks) into the stack's
+  empty Milvus, and `ollama-pull` downloads the model.
+- **Later runs: about a minute.** The build is cached and the volumes keep the data.
+
+You need the FAISS index in `data/processed/` first ([2.3](#23-build-the-index-first-run-only)).
+
+| Command | What it does |
+|---|---|
+| `make docker` | Build, start, load Milvus, pull the model, wait for `/readyz`, print the URLs |
+| `make docker-ps` | Containers and their health |
+| `make docker-logs` | Follow the logs |
+| `make stack-smoke` | One `/v1/ask` that must return a decision |
+| `make stack-down` | Stop everything (the volumes are kept) |
+
+**GPU.** With an NVIDIA GPU (when `nvidia-smi` is on the PATH), `make docker` adds
+`deploy/compose.ollama-gpu.yml`, so Ollama in Docker runs on the GPU. On the CPU a 3B model
+takes minutes per answer and `/v1/ask` times out after 120 s, so the GPU matters here.
+- **Speed on an RTX 5070 laptop:** about 6 s per answer once the model is loaded (the first
+  answer takes about a minute while it loads).
+- **Check Docker can see the GPU:**
+  `docker run --rm --gpus all --entrypoint nvidia-smi ollama/ollama:0.12.6`
+- **Force the CPU:** `make docker OLLAMA_GPU=`
+
+**Options.**
+- **Model:** set `OLLAMA_MODEL` before `make docker`.
+- **Slack server:** it's opt-in, because it exits without a `SLACK_BOT_TOKEN`. Add the token to
+  `.env`, then run
+  `make docker PROFILES="--profile cpu --profile milvus --profile slack"`.
+- **vLLM:** the `gpu` profile uses vLLM instead of Ollama:
+  `make docker PROFILES="--profile gpu --profile milvus"`.
 
 | Compose service | Image | Port inside the network |
 |---|---|---|
 | `api` | atlas-api | 8000 (published as localhost:8000) |
 | `embed` | atlas-embed | 8001 |
 | `rerank` | atlas-rerank | 8002 |
-| `mcp-retrieval`, `mcp-notes`, `mcp-slack` | atlas-mcp | 8765 (`/mcp`) |
+| `mcp-retrieval`, `mcp-notes`, `mcp-slack` (profile `slack`) | atlas-mcp | 8765 (`/mcp`) |
+| `milvus-load` (one-shot) | atlas-api | none: fills Milvus from the FAISS index on the first start, then exits |
+| `ollama-pull` (one-shot) | ollama/ollama | none: pulls the model, then exits |
+| `postgres` | pgvector/pgvector:pg16 | 5432 (notes database) |
 | `redis` | redis:7.4-alpine | 6379 |
-| `pgvector` | pgvector/pgvector:pg16 | 5432 |
 | `milvus` (profile `milvus`) | milvusdb/milvus:v2.6.4 | 19530, with health on 9091 |
 | `mlflow` | ghcr.io/mlflow/mlflow | 5000 |
 | `ollama` (profile `cpu`) | ollama/ollama | 11434 |
@@ -642,6 +673,7 @@ services or `--config` for the CLI. Any value can be overridden on the CLI, e.g.
 | `MILVUS_URI` | `http://localhost:19530` | the Milvus configs |
 | `EMBED_URL`, `RERANK_URL` | unset (models load in-process) | API: use the remote model services |
 | `EMBED_MODEL`, `EMBED_BATCH_SIZE`, `RERANK_MODEL` | MiniLM models, 64 | the embed and rerank services |
+| `EMBED_CACHE_DIR` | unset (no disk cache) | the embed service's optional embedding cache |
 | `REDIS_URL` | unset | API cache, ingest queue, rate limits |
 | `CACHE_THRESHOLD` | `0.95` | the semantic cache |
 | `ATLAS_ADMIN_KEY` | unset | admin endpoints and the canary CLI |
@@ -667,4 +699,5 @@ services or `--config` for the CLI. Any value can be overridden on the CLI, e.g.
 | `ModuleNotFoundError: torch` or `sentence_transformers` | You ran plain `uv sync`; run `uv sync --all-extras` |
 | "I can't help with that request." (`refused: off_topic`) | Ask a biomedical research question; greetings are refused |
 | "I couldn't support that answer with the retrieved evidence." | The verifier rejected the draft. Rephrase, or use a larger model |
+| `make docker`: `/v1/ask` returns 500, and the API log shows `ReadTimeout` | Ollama is running on the CPU in Docker. Use a GPU ([5.2](#52-the-full-stack-in-docker)) or the native Ollama |
 | Each command is slow to start | The embedding and reranking models load on every CLI call. Keep the API running and use the chat page instead |
