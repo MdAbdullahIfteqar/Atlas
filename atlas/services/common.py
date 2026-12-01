@@ -92,6 +92,9 @@ def add_ops_routes(
         ok = all(results.values())
         return JSONResponse({"ready": ok, "checks": results}, status_code=200 if ok else 503)
 
-    @app.get("/metrics")
-    def prometheus() -> Response:
+    # `-> Any`, not `-> Response`: with postponed annotations FastAPI resolves the return type
+    # by name in this module, where Response is only a local import, so /openapi.json (and
+    # /docs) failed with "not fully defined". response_class keeps the schema accurate.
+    @app.get("/metrics", response_class=Response)
+    def prometheus() -> Any:
         return Response(generate_latest(metrics.registry), media_type=CONTENT_TYPE_LATEST)

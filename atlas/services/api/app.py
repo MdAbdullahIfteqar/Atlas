@@ -2,7 +2,8 @@
 
     uv run atlas serve api --port 8000
 
-Endpoints:
+Endpoints (every parameter, with examples: docs/USER_GUIDE.md; interactive: GET /docs):
+    GET  /                  the chat page (static/chat.html) - ask questions in the browser
     POST /v1/ask            {question, variant?}       -> AtlasAnswer + request_id
     POST /v1/ask/stream     {question}                 -> SSE: data: <token> ... data: [DONE]
     POST /v1/agent          {input, thread_id}         -> answer, or {interrupted, pending_action}
@@ -24,6 +25,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from fastapi import Response  # module level: FastAPI resolves handler annotations by name
@@ -32,6 +34,8 @@ from pydantic import BaseModel, Field
 from atlas.services.common import ServiceMetrics, add_ops_routes, env
 
 REFUSAL = "I can't help with that request."
+# The chat page at GET / (one self-contained HTML file, shipped inside the package).
+CHAT_PAGE = Path(__file__).with_name("static") / "chat.html"
 
 
 @dataclass
@@ -54,15 +58,20 @@ class ApiDeps:
 class AskRequest(BaseModel):
     """A question for the RAG pipeline."""
 
-    question: str = Field(min_length=1, max_length=4000)
-    variant: str | None = None
+    question: str = Field(min_length=1, max_length=4000, description="The question (1-4000 chars).")
+    variant: str | None = Field(
+        default=None, description="Optional label for the client's experiment; not used to route."
+    )
 
 
 class AgentRequest(BaseModel):
     """A message for the agent on a thread."""
 
-    input: str = Field(min_length=1, max_length=4000)
-    thread_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
+    input: str = Field(min_length=1, max_length=4000, description="Your message (1-4000 chars).")
+    thread_id: str = Field(
+        default_factory=lambda: uuid.uuid4().hex,
+        description="Conversation id. Reuse it to keep memory; omit for a new conversation.",
+    )
 
 
 class IngestDoc(BaseModel):
@@ -82,10 +91,12 @@ class IngestRequest(BaseModel):
 class FeedbackRequest(BaseModel):
     """Thumbs up (1) or down (-1) on an answer."""
 
-    request_id: str = Field(min_length=1)
-    score: int = Field(ge=-1, le=1)
-    comment: str = Field(default="", max_length=2000)
-    run_id: str | None = None  # the LangSmith run id, when the client has it
+    request_id: str = Field(min_length=1, description="The request_id from /v1/ask.")
+    score: int = Field(ge=-1, le=1, description="1 = thumbs up, -1 = thumbs down, 0 = neutral.")
+    comment: str = Field(default="", max_length=2000, description="Optional free text.")
+    run_id: str | None = Field(
+        default=None, description="Optional LangSmith run id; the feedback is attached there too."
+    )
 
 
 class PromptABRequest(BaseModel):
@@ -97,9 +108,11 @@ class PromptABRequest(BaseModel):
 class ResumeRequest(BaseModel):
     """A human decision on the pending action."""
 
-    thread_id: str
-    approved: bool
-    edited_args: dict[str, Any] | None = None
+    thread_id: str = Field(description="The thread whose action is pending.")
+    approved: bool = Field(description="true runs the action, false skips it.")
+    edited_args: dict[str, Any] | None = Field(
+        default=None, description="Optional replacement arguments (only used when approved)."
+    )
 
 
 def _answer_dict(ans: Any) -> dict[str, Any]:
@@ -224,8 +237,20 @@ def create_app(deps: ApiDeps | None = None) -> Any:
             checks.update(state["deps"].checks)
         yield
 
-    app = FastAPI(title="atlas-api", lifespan=lifespan)
+    app = FastAPI(
+        title="atlas-api",
+        description="Atlas RAG and agent API. Chat page: GET /. Guide: docs/USER_GUIDE.md.",
+        lifespan=lifespan,
+    )
     metrics = ServiceMetrics("api")
+
+    @app.get("/", include_in_schema=False)
+    def chat_page() -> Any:
+        """The browser chat page (a static file that calls the endpoints below)."""
+        from fastapi.responses import HTMLResponse
+
+        return HTMLResponse(CHAT_PAGE.read_text(encoding="utf-8"))
+
     guard_hits = metrics.counter("atlas_guard_triggers_total", "Guard triggers.", ["reason"])
     tokens = metrics.counter("atlas_tokens_total", "Tokens used.", ["kind"])
     interrupts = metrics.counter("atlas_agent_interrupts_total", "Approvals requested.", ["tool"])

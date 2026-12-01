@@ -75,3 +75,20 @@ def test_readyz_503_when_llm_down() -> None:
     r = c.get("/readyz")
     assert r.status_code == 503 and r.json()["checks"]["llm"] is False
     assert c.get("/healthz").status_code == 200
+
+
+def test_chat_page_is_served_at_root() -> None:
+    """GET / returns the chat page, which calls the API's own endpoints."""
+    r = _client().get("/")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    for endpoint in ("/v1/ask", "/v1/agent", "/v1/agent/resume", "/v1/feedback", "/readyz"):
+        assert endpoint in r.text
+    assert "/" not in _client().get("/openapi.json").json()["paths"]  # not in the API schema
+
+
+def test_request_fields_are_documented() -> None:
+    """Every request field has a description, so /docs explains each parameter."""
+    schemas = _client().get("/openapi.json").json()["components"]["schemas"]
+    for name in ("AskRequest", "AgentRequest", "ResumeRequest", "FeedbackRequest"):
+        for field, spec in schemas[name]["properties"].items():
+            assert spec.get("description"), f"{name}.{field} has no description"
