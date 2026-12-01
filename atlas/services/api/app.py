@@ -26,6 +26,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
+from fastapi import Response  # module level: FastAPI resolves handler annotations by name
 from pydantic import BaseModel, Field
 
 from atlas.services.common import ServiceMetrics, add_ops_routes, env
@@ -43,6 +44,7 @@ class ApiDeps:
     input_guard: Any = None  # Stage 9 InputGuard
     checks: dict[str, Callable[[], bool]] = field(default_factory=dict)  # readiness checks
     enqueue: Callable[[list[dict[str, Any]]], int] | None = None  # ingestion queue (Redis)
+    cache: Any = None  # SemanticCache for /v1/ask (Redis); None = off
 
 
 class AskRequest(BaseModel):
@@ -146,8 +148,21 @@ def deps_from_env() -> ApiDeps:
         client = redis.Redis.from_url(env("REDIS_URL") or "")
         checks["redis"] = lambda: bool(client.ping())
         enqueue = lambda docs: enqueue_documents(client, docs)  # noqa: E731
+        from atlas.cache.semantic import SemanticCache
+        from atlas.prompts import load_prompt
+        from atlas.retrieve.pipeline import DEFAULT_EMBED, _make_embedder
+
+        embed_model = (cfg.retrieval or {}).get("embed", {}).get("model", DEFAULT_EMBED)
+        cache = SemanticCache(
+            client,
+            _make_embedder(embed_model),
+            variant=cfg.variant or "default",
+            prompt_hash=load_prompt(cfg.prompt_id).hash,
+            retrieval_cfg=cfg.retrieval,
+            threshold=float(env("CACHE_THRESHOLD", "0.95") or 0.95),
+        )
     else:
-        enqueue = None
+        enqueue, cache = None, None
     store = (cfg.retrieval or {}).get("store", {})
     if store.get("type") == "milvus":
         checks["vector_store"] = _http_ok(store["uri"].replace(":19530", ":9091") + "/healthz")
@@ -158,6 +173,7 @@ def deps_from_env() -> ApiDeps:
         input_guard=agent.input_guard,
         checks=checks,
         enqueue=enqueue,
+        cache=cache,
     )
 
 
@@ -204,13 +220,24 @@ def create_app(deps: ApiDeps | None = None) -> Any:
             }
         return result.redacted_text or question, None
 
+    cache_lookups = metrics.counter("atlas_cache_lookups_total", "Semantic cache.", ["result"])
+
     @app.post("/v1/ask")
-    def ask(req: AskRequest) -> dict[str, Any]:
+    def ask(req: AskRequest, response: Response) -> dict[str, Any]:
         request_id = uuid.uuid4().hex
         question, refusal = guarded(req.question)
         if refusal:
             return {**refusal, "request_id": request_id}
+        cache = state["deps"].cache
+        if cache is not None:
+            hit = cache.lookup(question)
+            cache_lookups.labels("hit" if hit else "miss").inc()
+            response.headers["x-atlas-cache"] = "hit" if hit else "miss"
+            if hit:
+                return {**hit, "request_id": request_id}
         answer = dict(state["deps"].ask(question))
+        if cache is not None:  # only verified, informative answers are stored (see store())
+            cache.store(question, answer, verified=not answer.get("refused"))
         for kind in ("prompt_tokens", "completion_tokens"):
             if answer.get(kind):
                 tokens.labels(kind).inc(answer[kind])

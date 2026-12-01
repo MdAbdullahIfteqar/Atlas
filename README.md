@@ -2403,6 +2403,29 @@ Compose and Kubernetes, and measures load, failure and cost.
 - **Test:** `uv run pytest tests/ingest/test_queue.py` (fakeredis)
 - **Expected:** `4 passed`
 
+### Semantic cache
+
+- **What it does** ([atlas/cache/semantic.py](atlas/cache/semantic.py)): `/v1/ask` returns a stored
+  answer when a new question means the same as a recent one (cosine similarity of the question
+  embeddings ≥ **0.95**, or `CACHE_THRESHOLD`). Hits carry the header `x-atlas-cache: hit`.
+  Entries expire after 24 h, and the cache keeps at most 50,000 (the oldest are evicted).
+- **Cache key parts:** `cache:{variant}:{prompt_hash}:{retrieval_config_hash}`, so a different
+  model, prompt version or retrieval config never reuses an answer.
+- **Never cached:**
+  - Answers that failed verification or were refused.
+  - `insufficient` answers.
+  - Anything from the agent (`/v1/agent`): tool actions and side effects are never replayed.
+- **How the lookup works:**
+  - Vectors live in Redis, one hash per entry with a TTL.
+  - Each API process keeps an in-memory matrix of them, rebuilt when the namespace's version
+    counter changes, and matches exactly by cosine, like a FAISS flat index.
+  - Redis Stack's vector search would avoid the copy, but the stack's plain `redis:7.4` image
+    doesn't include it.
+- **Metric:** `atlas_cache_lookups_total{result="hit"|"miss"}`. Hit rate = hit / (hit + miss).
+- **Test:** `uv run pytest tests/cache/test_semantic_cache.py` (fakeredis, fixed embeddings)
+- **Expected:** `5 passed`
+
+
 
 
 
