@@ -48,6 +48,7 @@ class ApiDeps:
     # Prompt A/B (Stage 13): prompt_ab = {id, a, b, split}; ask_with_prompt(question, "id@ver").
     prompt_ab: dict[str, Any] | None = None
     ask_with_prompt: Callable[[str, str], dict[str, Any]] | None = None
+    model_info: Callable[[], str | None] | None = None  # which model answered (fallback chain)
 
 
 class AskRequest(BaseModel):
@@ -184,6 +185,9 @@ def deps_from_env() -> ApiDeps:
         enqueue=enqueue,
         cache=cache,
         prompt_ab=cfg.prompt_ab or None,
+        model_info=lambda: (
+            getattr(agent.llm, "last_model", None) or getattr(agent.llm, "model", None)
+        ),
         ask_with_prompt=(lambda q, ref: _answer_dict(ab_rags[ref](q))) if ab_rags else None,
     )
 
@@ -262,6 +266,9 @@ def create_app(deps: ApiDeps | None = None) -> Any:
         for kind in ("prompt_tokens", "completion_tokens"):
             if answer.get(kind):
                 tokens.labels(kind).inc(answer[kind])
+        info = deps.model_info() if deps.model_info else None
+        if info:
+            response.headers["x-atlas-model"] = info
         return {**answer, "request_id": request_id}
 
     @app.post("/v1/ask/stream")

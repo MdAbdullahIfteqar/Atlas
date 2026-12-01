@@ -2652,6 +2652,45 @@ it has, the loops that check its work, and the gates that stop regressions befor
 - **Expected:** `5 passed` on Linux. Elsewhere `4 passed, 1 skipped`: the memory-limit half
   needs `setrlimit`.
 
+### Verifier and fallback
+
+- **One verifier** ([atlas/harness/verifier.py](atlas/harness/verifier.py)): the agent's verify
+  node and the `/v1/ask` RAG output guard now share `Verifier`, so the checks can't drift apart.
+  - **Checks:**
+    - `schema`: the answer parsed.
+    - `citations`: only retrieved chunk ids, and at least one unless the answer is
+      `insufficient`.
+    - `groundedness`: a judge scores 0–1, and below `min_groundedness` (0.5) fails. It only
+      runs when a judge is configured.
+    - `dosing`: no medication doses.
+  - The result is `VerifyResult {passed, failed_checks, feedback}`.
+  - `run()` regenerates with the feedback at most `max_retries` times (default 1). If it still
+    fails, the answer becomes a refusal with decision `insufficient`.
+- **Fallback chain** ([atlas/harness/fallback.py](atlas/harness/fallback.py)): `FallbackLLM`
+  tries the primary model, then the next ones. Configure it in the config:
+
+  ```yaml
+  harness:
+    latency_budget_s: 20                 # slower than this counts as a timeout
+    fallback:                            # tried in order after the primary (llm:)
+      - {backend: vllm, model: base, base_url: "http://atlas-gateway:8080/v1"}   # base + RAG
+      - {backend: vllm, model: stronger-model, base_url: "https://..."}           # if configured
+  ```
+
+  - **Fallback reasons:**
+    - `timeout`: over the latency budget.
+    - `error`: the model raised, e.g. a 5xx.
+    - `verification`: the answer still failed the Verifier after the retries.
+    - `exhausted`: every model failed. The caller gets a refusal, never an exception.
+- **Which model answered:**
+  - The API response header `x-atlas-model`.
+  - `llm.last_model` / `llm.last_reason` (kept per request thread).
+  - Agent answers carry `model` and `fallback_reason`.
+  - The counts are in `atlas.harness.fallback.FALLBACKS`.
+- **Test:** `uv run pytest tests/harness/test_verifier_fallback.py`
+- **Expected:** `5 passed`
+
+
 
 
 

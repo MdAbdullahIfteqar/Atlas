@@ -53,7 +53,11 @@ class AtlasConfig(BaseModel):
     guardrails: dict[str, Any] = {}  # {"input": {...}, "output": {...}} checks (Stage 9)
     # A/B of two prompt versions in the API: {"id", "a", "b", "split"} (Stage 13).
     prompt_ab: dict[str, Any] = {}
-    agent: dict[str, Any] = {}  # LangGraph agent settings, e.g. {"grade_threshold": 0.0} (Stage 11)
+    agent: dict[str, Any] = {}
+    # Harness (Stage 13): {"latency_budget_s": 30, "fallback": [<llm config>, ...]}.
+    harness: dict[
+        str, Any
+    ] = {}  # LangGraph agent settings, e.g. {"grade_threshold": 0.0} (Stage 11)
     extra: dict[str, Any] = {}  # anything else an experiment needs
 
 

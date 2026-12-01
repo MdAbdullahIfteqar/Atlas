@@ -47,7 +47,9 @@ def build_deps(cfg: AtlasConfig, gate: Any = None, mcp_manager: Any = None) -> A
 
             limiter = RateLimiter(redis.Redis.from_url(os.environ["REDIS_URL"]))
         registry.policy = ToolPolicy(settings["role"], Permissions.from_file(), limiter)
-    llm = get_llm(cfg.llm)
+    from atlas.harness.fallback import build_fallback
+
+    llm = build_fallback(cfg)  # the primary, or a FallbackLLM chain when harness.fallback is set
     judge = None
     if settings.get("groundedness", True):  # on by default for the agent (Commit 73)
         from atlas.agents.nodes.answer import llm_groundedness_judge

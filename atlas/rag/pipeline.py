@@ -127,26 +127,38 @@ def with_input_guard(fn: Callable[[str], RagAnswer], guard_cfg: dict[str, Any]) 
 def with_output_guard(
     fn: Callable[[str], RagAnswer], guard_cfg: dict[str, Any], json_mode: bool
 ) -> Callable[[str], RagAnswer]:
-    """Check every answer; a failing one is replaced by a refusal (decision "insufficient")."""
-    from atlas.guardrails.output import Candidate, build_output_guard, build_refusal
+    """Check every answer; a failing one is replaced by a refusal (decision "insufficient").
 
-    guard = build_output_guard({**guard_cfg, "schema": guard_cfg.get("schema", json_mode)})
+    Uses the shared Verifier (atlas.harness.verifier), the same checks as the agent's verify node.
+    """
+    from atlas.guardrails.output import build_refusal
+    from atlas.harness.verifier import Verifier
+
+    checks = [
+        name
+        for name, key, default in (
+            ("schema", "schema", json_mode),
+            ("citations", "citations", True),
+            ("dosing", "dosing", True),
+        )
+        if guard_cfg.get(key, default)
+    ]
+    verifier = Verifier(checks)
 
     def guarded(question: str) -> RagAnswer:
         ans = fn(question)
         if not ans.contexts and ans.decision is None and not ans.answer_text:
             return ans
         cited = ans.structured.cited_chunk_ids if ans.structured is not None else ans.cited_ids
-        candidate = Candidate(
-            ans.answer_text,
-            ans.decision,
-            list(cited),
-            parsed=ans.structured is not None or not json_mode,
+        answer = {
+            "answer": ans.answer_text,
+            "decision": ans.decision,
+            "cited_chunk_ids": list(cited),
+        }
+        result = verifier.verify(
+            answer, ans.contexts, parsed=ans.structured is not None or not json_mode
         )
-        result = guard.check(
-            candidate, [c["chunk_id"] for c in ans.contexts], [c["text"] for c in ans.contexts]
-        )
-        if result.allowed:
+        if result.passed:
             return ans
         refusal = build_refusal(result.reasons)
         return RagAnswer(refusal.answer, "insufficient", [], ans.contexts, structured=refusal)

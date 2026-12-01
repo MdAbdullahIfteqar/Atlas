@@ -18,12 +18,7 @@ from pydantic import BaseModel, Field
 
 from atlas.agents.nodes.router import prompt_messages
 from atlas.agents.state import AgentDeps, AgentState
-from atlas.guardrails.output import (
-    Candidate,
-    GroundednessCheck,
-    build_output_guard,
-    build_refusal,
-)
+from atlas.guardrails.output import build_refusal
 from atlas.llm.base import ChatMessage
 from atlas.structured.generate import generate_structured
 from atlas.structured.schemas import AtlasAnswer
@@ -103,28 +98,28 @@ def generate(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
     return {"answer": answer, "path": ["generate"], "context_reports": [report]}
 
 
-def _guard(deps: AgentDeps) -> Any:
-    """The output guard, with groundedness when a judge is configured."""
-    guard = build_output_guard(deps.get("output_guard", {}))
-    if deps.judge is not None:
-        guard.checks.append(GroundednessCheck(deps.judge, deps.get("min_groundedness", 0.5)))
-    return guard
+def _verifier(deps: AgentDeps) -> Any:
+    """The shared Verifier (atlas.harness.verifier); groundedness only with a judge."""
+    from atlas.harness.verifier import Verifier
+
+    checks = deps.get("verify_checks", ("schema", "citations", "groundedness", "dosing"))
+    return Verifier(
+        checks,
+        judge=deps.judge,
+        max_retries=MAX_GENERATIONS - 1,
+        min_groundedness=deps.get("min_groundedness", 0.5),
+    )
 
 
 def verify(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
-    """Run the checks on state.answer; verdict {passed, reasons}."""
-    answer, docs = state.get("answer"), state.get("documents") or []
-    candidate = Candidate(
-        answer=(answer or {}).get("answer", ""),
-        decision=(answer or {}).get("decision"),
-        cited_ids=list((answer or {}).get("cited_chunk_ids", [])),
-        parsed=answer is not None,
-    )
-    result = _guard(deps).check(candidate, [d["chunk_id"] for d in docs], [d["text"] for d in docs])
-    return {
-        "verdict": {"passed": result.allowed, "reasons": list(result.reasons)},
-        "path": ["verify"],
+    """Run the checks on state.answer; verdict {passed, reasons, failed_checks}."""
+    result = _verifier(deps).verify(state.get("answer"), state.get("documents") or [])
+    verdict = {
+        "passed": result.passed,
+        "reasons": result.reasons,
+        "failed_checks": result.failed_checks,
     }
+    return {"verdict": verdict, "path": ["verify"]}
 
 
 def decide_after_verify(state: AgentState) -> str:
