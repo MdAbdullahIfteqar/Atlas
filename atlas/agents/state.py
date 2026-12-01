@@ -42,6 +42,7 @@ class AgentState(TypedDict, total=False):
     sub_answers: Annotated[list[dict[str, Any]], append_or_reset]  # {question, answer} per worker
     errors: Annotated[list[str], append_or_reset]  # problems we recovered from
     path: Annotated[list[str], append_or_reset]  # node names visited, in order
+    context_reports: Annotated[list[dict[str, Any]], append_or_reset]  # token use per call
 
 
 @dataclass

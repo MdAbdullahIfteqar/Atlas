@@ -51,8 +51,10 @@ def llm_groundedness_judge(llm: Any) -> Callable[[str, Sequence[str]], float]:
         if not answer.strip():
             return 1.0  # nothing claimed
         ctx = "\n\n".join(c[:1500] for c in contexts) or "(no context)"
-        msgs = [ChatMessage("system", JUDGE_SYSTEM),
-                ChatMessage("user", f"Context:\n{ctx}\n\nAnswer:\n{answer}")]  # fmt: skip
+        msgs = [
+            ChatMessage("system", JUDGE_SYSTEM),
+            ChatMessage("user", f"Context:\n{ctx}\n\nAnswer:\n{answer}"),
+        ]
         parsed, _, _ = generate_structured(llm, msgs, Groundedness)
         return parsed.score if parsed else 0.5  # type: ignore[attr-defined]
 
@@ -66,12 +68,23 @@ def format_context(documents: list[dict[str, Any]]) -> str:
 
 def generate(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
     """A structured answer from the graded documents (feedback from a failed verify included)."""
-    docs = state.get("documents") or []
-    messages = prompt_messages(
-        deps.get("answer_prompt", ANSWER_PROMPT),
-        context=format_context(docs),
-        question=state["question"],
+    from atlas.context.builder import ContextBuilder
+
+    prompt_id = deps.get("answer_prompt", ANSWER_PROMPT)
+    builder = ContextBuilder(budgets=deps.get("context_budgets", {}))
+    reserved = sum(
+        builder.tok.count(m.content)
+        for m in prompt_messages(prompt_id, context="", question=state["question"])
     )
+    kept, dropped, used = builder.fit_documents("generate", state.get("documents") or [], reserved)
+    report = {
+        "node": "generate",
+        "budget": builder.budgets["generate"],
+        "used": reserved + used,
+        "tokens_per_layer": {"prompt": reserved, "documents": used},
+        "dropped_items": dropped,
+    }
+    messages = prompt_messages(prompt_id, context=format_context(kept), question=state["question"])
     verdict = state.get("verdict")
     if verdict and not verdict.get("passed"):
         reasons = ", ".join(verdict.get("reasons", []))
@@ -79,15 +92,15 @@ def generate(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
         messages.append(ChatMessage("user", feedback))
     parsed, _, _ = generate_structured(deps.llm, messages, AtlasAnswer)
     if parsed is None:
-        return {"answer": None, "path": ["generate"]}
+        return {"answer": None, "path": ["generate"], "context_reports": [report]}
     answer = parsed.model_dump()
     # As in Stage 9's JSON RAG: drop ids the model made up, if at least one real one remains.
     # An answer with no real citation keeps them, so verify still fails it (invalid_citation).
-    known = {d["chunk_id"] for d in docs}
+    known = {d["chunk_id"] for d in kept}
     real = [c for c in answer["cited_chunk_ids"] if c in known]
     if real:
         answer["cited_chunk_ids"] = real
-    return {"answer": answer, "path": ["generate"]}
+    return {"answer": answer, "path": ["generate"], "context_reports": [report]}
 
 
 def _guard(deps: AgentDeps) -> Any:
@@ -108,8 +121,10 @@ def verify(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
         parsed=answer is not None,
     )
     result = _guard(deps).check(candidate, [d["chunk_id"] for d in docs], [d["text"] for d in docs])
-    return {"verdict": {"passed": result.allowed, "reasons": list(result.reasons)},
-            "path": ["verify"]}  # fmt: skip
+    return {
+        "verdict": {"passed": result.allowed, "reasons": list(result.reasons)},
+        "path": ["verify"],
+    }
 
 
 def decide_after_verify(state: AgentState) -> str:
@@ -125,8 +140,11 @@ def finalize(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
     answer = state.get("answer")
     if not verdict.get("passed") or answer is None:
         answer = build_refusal(verdict.get("reasons", ["schema_invalid"])).model_dump()
-    return {"answer": answer, "path": ["finalize"],
-            "messages": [{"role": "assistant", "content": answer["answer"]}]}  # fmt: skip
+    return {
+        "answer": answer,
+        "path": ["finalize"],
+        "messages": [{"role": "assistant", "content": answer["answer"]}],
+    }
 
 
 def history(state: AgentState, limit: int = 12) -> list[ChatMessage]:

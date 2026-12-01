@@ -2577,4 +2577,43 @@ it has, the loops that check its work, and the gates that stop regressions befor
 - **Test:** `uv run pytest tests/test_prompt_versioning.py`
 - **Expected:** `5 passed`
 
+### Context engineering
+
+- **What it does** ([atlas/context/builder.py](atlas/context/builder.py)): `ContextBuilder` decides
+  exactly what goes into each model call, within a token budget per node. It returns the
+  messages plus a report: `tokens_per_layer`, `dropped_items`, `budget` and `used`.
+- **Layer order** (this is also the order of the messages):
+
+  | layer | rule |
+  |---|---|
+  | system | never dropped; if it doesn't fit, `BudgetError` |
+  | instructions | never dropped |
+  | documents | in rank order; each cut to `max_chunk_tokens` (400) with `[truncated N tokens]`, then the lowest-ranked dropped until the rest fit |
+  | memory | the conversation summary, if it fits |
+  | recent | recent messages, newest kept first |
+  | tools | tool results, each cut to `max_tool_tokens` (500) with `[truncated N tokens]` |
+
+- **Budgets per node:**
+  - Defaults: generate 3000, router 800, rewrite 600, act 4000, direct 1000.
+  - Agent: set them under `agent.context_budgets: {generate: 2000}`. The generate node fits the
+    graded chunks and records a report per call in `state.context_reports`.
+  - RAG chain: `rag.context_budget: 3000` cuts and drops chunks so the prompt plus context fit.
+  - Tokens are counted as whitespace words by default (a close proxy). Use `HFTokenizer(name)` for
+    exact counts.
+- **Budget experiment:** `uv run atlas eval context-budgets --budgets 1500,3000,6000 --subset ci`
+  runs the CI subset's 100 questions at each budget. It writes
+  [eval/reports/stage13_context.md](eval/reports/stage13_context.md) and one MLflow run per
+  budget.
+- **Results** (fill in from the report):
+
+  | budget | accuracy | faithfulness | mean prompt tokens | $ per 1k questions |
+  |---|---|---|---|---|
+  | 1500 | | | | |
+  | 3000 | | | | |
+  | 6000 | | | | |
+
+- **Test:** `uv run pytest tests/context/test_builder.py`
+- **Expected:** `5 passed`
+
+
 

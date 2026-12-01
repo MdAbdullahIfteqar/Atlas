@@ -51,7 +51,10 @@ def build_rag(
 
         fn = build_llamaindex_engine(None, None, llm, cfg.prompt_id, k, retriever=retriever)
     else:
-        fn = build_rag_chain(retriever, llm, prompt_id=cfg.prompt_id, k=k).invoke
+        budget = cfg.rag.get("context_budget")  # Stage 13: tokens for prompt + context
+        fn = build_rag_chain(
+            retriever, llm, prompt_id=cfg.prompt_id, k=k, context_budget=budget
+        ).invoke
     if cfg.guardrails.get("output"):
         json_mode = cfg.rag.get("output", "text") == "json"
         fn = with_output_guard(fn, cfg.guardrails["output"], json_mode)

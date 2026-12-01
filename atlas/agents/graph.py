@@ -40,6 +40,7 @@ ROUTE_TO_NODE = {
 TURN_RESET: dict[str, Any] = {
     "queries": [], "documents": [], "grades": [], "rewrites": 0, "answer": None,
     "verdict": None, "tool_steps": [], "plan": None, "sub_answers": None, "errors": None,
+    "context_reports": None,
     "path": None,
 }  # fmt: skip
 

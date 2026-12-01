@@ -66,8 +66,12 @@ def build_rag_chain(
     prompt_id: str = "v003_rag",
     k: int = 5,
     prompt: Prompt | None = None,
+    context_budget: int | None = None,
 ) -> Any:
     """An LCEL runnable: chain.invoke(question) -> RagAnswer.
+
+    context_budget (Stage 13): the generate call's token budget. Chunks are cut and the
+    lowest-ranked dropped so prompt + context fit (atlas.context.builder); None = no limit.
 
     retriever: a LangChain BaseRetriever, or anything with retrieve(query, k) (gets wrapped).
     llm: an Atlas LLMClient. prompt: overrides prompt_id (tests pass a custom one).
@@ -91,6 +95,26 @@ def build_rag_chain(
         cls = {"system": SystemMessage, "user": HumanMessage}
         return [cls[m["role"]](content=m["content"]) for m in rendered]
 
+    def fit(inp: dict[str, Any]) -> dict[str, Any]:
+        """Keep only the chunks that fit the budget (best-ranked first, each cut if long)."""
+        if not context_budget:
+            return inp
+        from langchain_core.documents import Document
+
+        from atlas.context.builder import ContextBuilder
+
+        builder = ContextBuilder(budgets={"generate": context_budget})
+        reserved = sum(
+            builder.tok.count(m["content"])
+            for m in tmpl.render(context="", question=inp["question"])
+        )
+        docs = [
+            {"id": d.metadata["chunk_id"], "text": d.page_content, "_doc": d} for d in inp["docs"]
+        ]
+        kept, _, _ = builder.fit_documents("generate", docs, reserved)
+        fitted = [Document(page_content=k["text"], metadata=k["_doc"].metadata) for k in kept]
+        return {**inp, "docs": fitted}
+
     def to_answer(inp: dict[str, Any]) -> RagAnswer:
         """Parse {question, docs, answer} into a RagAnswer."""
         return parse_answer(inp["answer"], docs_to_contexts(inp["docs"]))
@@ -100,6 +124,7 @@ def build_rag_chain(
     # 3. Parse everything into a RagAnswer.
     return (
         RunnableParallel(question=RunnablePassthrough(), docs=lc_retriever)
+        | RunnableLambda(fit)
         | RunnablePassthrough.assign(
             answer=RunnableLambda(to_messages) | AtlasChatModel(llm=llm) | StrOutputParser()
         )

@@ -883,6 +883,30 @@ def eval_baseline(
         typer.echo(f"baseline written: {write_baseline(metrics, release)}")
 
 
+@eval_app.command("context-budgets")
+def eval_context_budgets(
+    budgets: Annotated[str, typer.Option(help="Comma-separated generate budgets (tokens).")] = (
+        "1500,3000,6000"
+    ),
+    subset: Annotated[str, typer.Option(help="Question set: ci (the CI subset).")] = "ci",
+    limit: Annotated[int | None, typer.Option(help="Only the first N questions.")] = None,
+    config: Annotated[Path, typer.Option(exists=True, help="RAG config.")] = Path(
+        "configs/default.yaml"
+    ),
+) -> None:
+    """Stage 13: accuracy, faithfulness, prompt tokens and cost at each context budget."""
+    from atlas.eval.context_budgets import run_context_budgets
+
+    if subset != "ci":
+        typer.echo("Error: only --subset ci is supported", err=True)
+        raise typer.Exit(code=2)
+    rows = run_context_budgets(
+        _load_or_exit(config, None), [int(b) for b in budgets.split(",")], limit=limit
+    )
+    for r in rows:
+        typer.echo(r)
+
+
 # `atlas mcp ...`: Atlas's MCP servers (and, from Commit 68, the MCP client).
 mcp_app = typer.Typer(help="MCP servers and client.", no_args_is_help=True)
 app.add_typer(mcp_app, name="mcp")
