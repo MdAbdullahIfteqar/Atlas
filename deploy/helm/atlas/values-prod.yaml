@@ -1,0 +1,32 @@
+# Overrides for a real cluster: more replicas, bigger limits, embed/rerank on GPU nodes.
+#   helm upgrade --install atlas deploy/helm/atlas -f values.yaml -f values-prod.yaml
+
+image:
+  registry: ghcr.io/your-org/      # push images here first; trailing slash is part of the prefix
+  tag: "1.2.0"
+  pullPolicy: IfNotPresent
+
+data:
+  size: 20Gi
+
+services:
+  api:
+    replicas: 4
+    resources:
+      requests: {cpu: "1", memory: 2Gi}
+      limits: {cpu: "2", memory: 4Gi}
+  embed:
+    replicas: 2
+    nodeSelector: {nvidia.com/gpu.present: "true"}
+    resources:
+      requests: {cpu: "1", memory: 4Gi, nvidia.com/gpu: 1}
+      limits: {cpu: "4", memory: 8Gi, nvidia.com/gpu: 1}
+  rerank:
+    replicas: 2
+    nodeSelector: {nvidia.com/gpu.present: "true"}
+    resources:
+      requests: {cpu: "1", memory: 4Gi, nvidia.com/gpu: 1}
+      limits: {cpu: "4", memory: 8Gi, nvidia.com/gpu: 1}
+
+ingress:
+  host: atlas.example.com

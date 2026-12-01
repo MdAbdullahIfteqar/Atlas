@@ -1,0 +1,108 @@
+# Atlas chart values for a local kind cluster (values-prod.yaml overrides for a real cluster).
+#   helm upgrade --install atlas deploy/helm/atlas -f deploy/helm/atlas/values.yaml
+
+image:
+  registry: ""              # kind: images are loaded into the nodes (scripts/kind_up.sh)
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Non-secret settings, shared by every Atlas container through one ConfigMap (12-factor).
+config:
+  ATLAS_CONFIG: /app/configs/default.yaml
+  OLLAMA_URL: http://atlas-ollama:11434
+  MILVUS_URI: http://atlas-milvus:19530
+  EMBED_URL: http://atlas-embed:8001
+  RERANK_URL: http://atlas-rerank:8002
+  REDIS_URL: redis://atlas-redis:6379/0
+
+# The configs/ folder as a ConfigMap, created by scripts/kind_up.sh (kubectl create configmap
+# atlas-configs --from-file=configs/). Mounted read-only at /app/configs.
+configFilesConfigMap: atlas-configs
+
+# Secret created from .env by scripts/make_secrets.sh (never committed, never in values).
+secretName: atlas-secrets
+
+# Chunks, BM25 index and agent checkpoints for the API (a PVC; emptyDir when disabled).
+data:
+  persistence: true
+  size: 2Gi
+  storageClass: ""          # "" = the cluster default (kind: standard)
+
+services:
+  api:
+    enabled: true
+    image: atlas-api
+    port: 8000
+    replicas: 2
+    http: true              # /healthz + /readyz probes; otherwise a TCP probe
+    mountData: true
+    spreadAcrossNodes: true # topology spread: replicas on different nodes
+    pdbMinAvailable: 1      # a node drain never takes every replica down
+    secretEnv: []           # the API itself needs no secret in the default setup
+    resources:
+      requests: {cpu: 250m, memory: 512Mi}
+      limits: {cpu: "1", memory: 2Gi}
+  embed:
+    enabled: true
+    image: atlas-embed
+    port: 8001
+    replicas: 1
+    http: true
+    secretEnv: []
+    resources:
+      requests: {cpu: 500m, memory: 1Gi}
+      limits: {cpu: "2", memory: 3Gi}
+  rerank:
+    enabled: true
+    image: atlas-rerank
+    port: 8002
+    replicas: 1
+    http: true
+    secretEnv: []
+    resources:
+      requests: {cpu: 500m, memory: 1Gi}
+      limits: {cpu: "2", memory: 3Gi}
+  mcp-retrieval:
+    enabled: true
+    image: atlas-mcp
+    port: 8765
+    replicas: 1
+    http: false
+    args: ["atlas", "mcp", "serve", "retrieval", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    mountData: true
+    secretEnv: []
+    resources:
+      requests: {cpu: 100m, memory: 512Mi}
+      limits: {cpu: "1", memory: 2Gi}
+  mcp-notes:
+    enabled: true
+    image: atlas-mcp
+    port: 8765
+    replicas: 1
+    http: false
+    args: ["atlas", "mcp", "serve", "notes", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    secretEnv: []
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+  mcp-slack:
+    enabled: true
+    image: atlas-mcp
+    port: 8765
+    replicas: 1
+    http: false
+    args: ["atlas", "mcp", "serve", "slack", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    secretEnv: [SLACK_BOT_TOKEN]   # per-server credentials: only this server sees the token
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+
+redis:
+  enabled: true
+  image: redis:7.4-alpine
+
+ingress:
+  enabled: true
+  className: nginx
+  host: atlas.localtest.me  # resolves to 127.0.0.1; kind maps host port 80 to the ingress
+  path: /v1

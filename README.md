@@ -2266,6 +2266,45 @@ Compose and Kubernetes, and measures load, failure and cost.
 - **Test (integration):** `uv run pytest tests/deploy/test_full_compose.py -m integration`, which
   runs `make stack-up` then `make stack-smoke`.
 
+### Kubernetes (kind)
+
+- **Prerequisites:** docker, [kind](https://kind.sigs.k8s.io), kubectl and helm, plus the images
+  from `make build-images`.
+- **From zero to a running cluster:**
+
+  ```powershell
+  make build-images
+  make kind-up        # 3-node cluster, loads the images, ingress-nginx, configs, secrets
+  make helm-install   # deploy/helm/atlas with values.yaml (waits for ready pods)
+  make helm-test      # test pod: /readyz, then one /v1/ask
+  ```
+
+- **Chart** ([deploy/helm/atlas](deploy/helm/atlas)):
+  - Deployments and Services for api, embed, rerank and mcp-retrieval/notes/slack, plus Redis.
+  - One `atlas-env` ConfigMap from `values.config`, with the `configs/` files mounted at
+    `/app/configs`.
+  - Liveness probes on `/healthz` and readiness probes on `/readyz` (TCP for the MCP servers).
+  - Resource requests and limits.
+  - A PodDisruptionBudget (`minAvailable: 1`) and topology spread for the 2 api replicas, so
+    they run on different nodes.
+  - An Ingress for `/v1`.
+  - `values-prod.yaml` adds more replicas and GPU node selectors (`nvidia.com/gpu`) for embed
+    and rerank.
+- **Secrets:** `scripts/make_secrets.sh` creates the `atlas-secrets` Secret from `.env` by piping
+  `kubectl create secret --dry-run=client -o yaml` into `kubectl apply`, so the secret is never
+  written to a file or committed. Each container reads only the keys in its `secretEnv`; only
+  mcp-slack gets `SLACK_BOT_TOKEN`.
+- **Reach the API:** `http://atlas.localtest.me/v1/ask` (`localtest.me` resolves to 127.0.0.1,
+  and kind maps port 80 to ingress-nginx), or `kubectl port-forward svc/atlas-api 8000:8000`.
+- **Data:** the API and the retrieval server mount the `atlas-data` PVC (chunks, BM25 index,
+  checkpoints). Copy `data/` in once with `kubectl cp`, or use the ingestion workers.
+- **Test (unit):** `uv run pytest tests/deploy/test_helm.py`
+- **Expected:** `3 passed, 1 deselected` with helm installed. Without helm, the `helm lint` and
+  `helm template` tests skip (`1 passed, 2 skipped`).
+- **Test (integration, on kind):** `uv run pytest tests/deploy/test_helm.py -m integration`. It
+  runs `helm test` and checks that the api pods are on 2 nodes.
+
+
 
 
 ## Stage 13 — Harness engineering

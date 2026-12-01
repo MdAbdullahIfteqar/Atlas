@@ -8,7 +8,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 CONFIG ?= configs/hello.yaml
 
 # These targets are commands, not files, so make always runs them.
-.PHONY: install lint test test-all run eval eval-compare eval-all up down logs \n	build-images stack-up stack-down stack-smoke
+.PHONY: install lint test test-all run eval eval-compare eval-all up down logs \n	build-images stack-up stack-down stack-smoke kind-up helm-install helm-test
 
 install: ## Create .venv and install every dependency from uv.lock
 	uv sync
@@ -62,3 +62,15 @@ stack-down: ## Stop the full stack (volumes are kept)
 
 stack-smoke: ## Wait for /readyz, then one /v1/ask that must return a decision
 	bash scripts/smoke.sh http://localhost:8000
+
+# ---- Stage 12: Kubernetes on kind (deploy/kind, deploy/helm/atlas) ----
+HELM_VALUES ?= -f deploy/helm/atlas/values.yaml
+
+kind-up: ## Create the 3-node kind cluster, load images, install ingress-nginx, configs, secrets
+	bash scripts/kind_up.sh
+
+helm-install: ## Install or upgrade the Atlas chart (HELM_VALUES to add values-prod.yaml)
+	helm upgrade --install atlas deploy/helm/atlas $(HELM_VALUES) --wait --timeout 15m
+
+helm-test: ## Run the chart's test pod (/readyz + one /v1/ask)
+	helm test atlas --timeout 10m
