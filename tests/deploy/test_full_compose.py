@@ -50,6 +50,17 @@ def test_compose_health_dependencies_and_secrets() -> None:
                 assert value.startswith("${"), f"{name}.{key} must come from .env"
 
 
+def test_deps_override_is_local_only() -> None:
+    """compose.deps.yml publishes backing services on 127.0.0.1 only, and never the api."""
+    deps = yaml.safe_load((ROOT / "deploy" / "compose.deps.yml").read_text(encoding="utf-8"))
+    services = deps["services"]
+    assert "api" not in services  # the API runs on the host (VS Code debugger)
+    assert set(services) <= set(_services())  # only overrides services that exist
+    for name, service in services.items():
+        for port in service["ports"]:
+            assert port.startswith("127.0.0.1:"), f"{name} must not listen on all interfaces"
+
+
 @pytest.mark.parametrize("path", DOCKERFILES, ids=lambda p: p.name)
 def test_dockerfiles_non_root_and_no_env(path: Path) -> None:
     """Each image ends as a non-root USER and never copies .env."""

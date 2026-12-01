@@ -1,0 +1,103 @@
+{
+  // VS Code debug configurations for Atlas (Run and Debug panel, or F5).
+  // Needs the "Python" and "Python Debugger" extensions, and the interpreter set to
+  // .venv\Scripts\python.exe (Ctrl+Shift+P > "Python: Select Interpreter").
+  // Each service runs in-process under debugpy, so breakpoints anywhere in atlas/ are hit.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // The same as `atlas serve api --port 8000`: chat page at http://localhost:8000/.
+      // Uses the local FAISS index (configs/rag.yaml) and the native Ollama on port 11434.
+      // Stop `make docker` (or at least its api container) first: both use port 8000.
+      "name": "Atlas: API server",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "atlas.cli",
+      "args": ["serve", "api", "--host", "127.0.0.1", "--port", "8000"],
+      "cwd": "${workspaceFolder}",
+      "env": {"ATLAS_CONFIG": "configs/rag.yaml"},
+      "envFile": "${workspaceFolder}/.env",   // optional secrets; missing file is fine
+      "console": "integratedTerminal",
+      "justMyCode": true                       // false steps into FastAPI, LangGraph, etc.
+    },
+    {
+      // The API on the host, using the containers from `make docker-deps` (Milvus, embed,
+      // rerank, Redis, MLflow, Ollama in Docker), on the ports in deploy/compose.deps.yml.
+      // The same setup the api container has, so this is the way to debug the Docker stack.
+      "name": "Atlas: API server (Docker services)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "atlas.cli",
+      "args": ["serve", "api", "--host", "127.0.0.1", "--port", "8000"],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "env": {                                  // "env" wins over the same names in .env
+        "ATLAS_CONFIG": "configs/default.yaml",
+        "OLLAMA_URL": "http://127.0.0.1:11435",
+        "MILVUS_URI": "http://127.0.0.1:19531",
+        "EMBED_URL": "http://127.0.0.1:8001",
+        "RERANK_URL": "http://127.0.0.1:8002",
+        "REDIS_URL": "redis://127.0.0.1:6379/0",
+        "MLFLOW_TRACKING_URI": "http://127.0.0.1:5001"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Atlas: embed service (8001)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "atlas.cli",
+      "args": ["serve", "embed", "--host", "127.0.0.1", "--port", "8001"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Atlas: rerank service (8002)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "atlas.cli",
+      "args": ["serve", "rerank", "--host", "127.0.0.1", "--port", "8002"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      // Any CLI command, typed when you press F5, e.g.:  ask "What is HER2?"
+      "name": "Atlas: CLI command",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "atlas.cli",
+      "args": "${input:atlasArgs}",
+      "cwd": "${workspaceFolder}",
+      "env": {"ATLAS_CONFIG": "configs/rag.yaml"},
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      // Debug the test file that is open in the editor.
+      // PYTEST_DISABLE_PLUGIN_AUTOLOAD + "-p anyio -p respx": Windows Application Control
+      // currently blocks gRPC's DLL, which a pytest plugin imports at start-up. Remove the
+      // env line and the two -p pairs once `make test` runs normally again.
+      "name": "Atlas: current test file",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["${file}", "-x", "-p", "anyio", "-p", "respx"],
+      "cwd": "${workspaceFolder}",
+      "env": {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+      "console": "integratedTerminal",
+      "justMyCode": false
+    }
+  ],
+  "inputs": [
+    {
+      "id": "atlasArgs",
+      "type": "promptString",
+      "description": "atlas arguments (e.g. ask \"What is HER2?\")",
+      "default": "ask \"What is HER2?\""
+    }
+  ]
+}

@@ -8,7 +8,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 CONFIG ?= configs/hello.yaml
 
 # These targets are commands, not files, so make always runs them.
-.PHONY: install lint test test-all run eval eval-compare eval-all up down logs \n	build-images stack-up stack-down stack-smoke docker docker-logs docker-ps kind-up helm-install helm-test
+.PHONY: install lint test test-all run eval eval-compare eval-all up down logs \n	build-images stack-up stack-down stack-smoke docker docker-deps docker-logs docker-ps kind-up helm-install helm-test
 
 install: ## Create .venv and install every dependency from uv.lock
 	uv sync
@@ -74,6 +74,14 @@ docker: ## Build and start the whole stack, then wait until http://localhost:800
 	$(STACK) build api mcp-retrieval
 	$(STACK) $(PROFILES) up -d
 	bash scripts/stack_wait.sh http://localhost:8000
+
+# Everything except the API, with ports published on 127.0.0.1 (deploy/compose.deps.yml), so
+# the API runs on the host: VS Code "Atlas: API server (Docker services)", or the env vars that
+# scripts/stack_wait.sh prints. Naming the services starts only those (and their dependencies).
+DEPS := embed rerank redis postgres mlflow mcp-retrieval mcp-notes ollama ollama-pull milvus milvus-load
+docker-deps: ## Start every container except api, published on localhost, then wait for them
+	$(STACK) -f deploy/compose.deps.yml $(PROFILES) up -d $(DEPS)
+	bash scripts/stack_wait.sh deps
 
 docker-logs: ## Follow the stack's logs (Ctrl-C to stop)
 	$(STACK) $(PROFILES) logs -f --tail 50

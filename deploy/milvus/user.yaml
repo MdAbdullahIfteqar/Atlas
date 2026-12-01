@@ -1,1 +1,9 @@
-# Overrides for Milvus's default milvus.yaml (none needed for local use).
+# Overrides for Milvus's default milvus.yaml (mounted at /milvus/configs/user.yaml).
+common:
+  # JSON key stats only speed up filters on JSON fields, which Atlas doesn't use. With local
+  # storage (COMMON_STORAGETYPE=local) Milvus 2.6.4 writes them under /var/lib/milvus/data but
+  # reads them back from the relative path files/json_stats/..., so after a restart the sealed
+  # segments fail to load ("Failed to open local file 'files/json_stats/...'") and every query
+  # returns 503 "channel not available". Off, segments load from the binlogs alone.
+  enabledJSONKeyStats: false
+  UsingJSONStatsForQuery: false

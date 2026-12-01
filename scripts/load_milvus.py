@@ -15,10 +15,26 @@ tracks the migration to the development Milvus).
 import argparse
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+
+def _count_when_serving(store: object, timeout_s: float, every_s: float = 5.0) -> int:
+    """store.count(), retried until Milvus can serve queries or timeout_s runs out."""
+    # On a restart with data, Milvus passes its health check before the collection's query
+    # channels are back ("channel not available", code 503), so the first count can fail.
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            return store.count()  # type: ignore[attr-defined]
+        except Exception as exc:  # pymilvus raises MilvusException; imported lazily
+            if time.monotonic() >= deadline:
+                raise
+            print(f"Milvus not serving queries yet ({type(exc).__name__}); retrying")
+            time.sleep(every_s)
 
 
 def main() -> int:
@@ -32,6 +48,7 @@ def main() -> int:
     ap.add_argument("--collection", default="atlas_chunks")
     ap.add_argument("--chunker", default="fixed")
     ap.add_argument("--batch-size", type=int, default=256)
+    ap.add_argument("--wait", type=float, default=300, help="Seconds to wait for queries.")
     args = ap.parse_args()
 
     source = index_dir(args.chunker)
@@ -40,7 +57,7 @@ def main() -> int:
         return 1
     chunks, vectors = load_saved(source)
     target = MilvusStore(uri=args.uri, collection=args.collection, dim=vectors.shape[1])
-    have = target.count()
+    have = _count_when_serving(target, timeout_s=args.wait)
     if have >= len(chunks):
         print(f"{args.collection} already holds {have} chunks: nothing to do")
         return 0

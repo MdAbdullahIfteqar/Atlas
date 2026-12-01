@@ -257,6 +257,7 @@ You need the FAISS index in `data/processed/` first ([2.3](#23-build-the-index-f
 | Command | What it does |
 |---|---|
 | `make docker` | Build, start, load Milvus, pull the model, wait for `/readyz`, print the URLs |
+| `make docker-deps` | Every container **except** the API, published on 127.0.0.1 (`deploy/compose.deps.yml`), so you run the API on the host, e.g. in the VS Code debugger ("Atlas: API server (Docker services)" in `.vscode/launch.json`) |
 | `make docker-ps` | Containers and their health |
 | `make docker-logs` | Follow the logs |
 | `make stack-smoke` | One `/v1/ask` that must return a decision |
@@ -270,6 +271,24 @@ takes minutes per answer and `/v1/ask` times out after 120 s, so the GPU matters
 - **Check Docker can see the GPU:**
   `docker run --rm --gpus all --entrypoint nvidia-smi ollama/ollama:0.12.6`
 - **Force the CPU:** `make docker OLLAMA_GPU=`
+
+**Debugging the API against the containers.** `make docker-deps` publishes the backing services
+on these host ports (chosen not to clash with the native Ollama or `make up`):
+
+| Service | Host URL |
+|---|---|
+| embed | `http://127.0.0.1:8001` |
+| rerank | `http://127.0.0.1:8002` |
+| redis | `redis://127.0.0.1:6379/0` |
+| milvus | `http://127.0.0.1:19531` |
+| ollama | `http://127.0.0.1:11435` |
+| mlflow | `http://127.0.0.1:5001` |
+| postgres | `127.0.0.1:5434` |
+| mcp-retrieval, mcp-notes | `http://127.0.0.1:8765/mcp`, `http://127.0.0.1:8766/mcp` |
+
+Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each call waits
+about 2 s before falling back. The first question after a fresh start can time out while the
+models load; the next one answers in about 10 s.
 
 **Options.**
 - **Model:** set `OLLAMA_MODEL` before `make docker`.
@@ -699,5 +718,6 @@ services or `--config` for the CLI. Any value can be overridden on the CLI, e.g.
 | `ModuleNotFoundError: torch` or `sentence_transformers` | You ran plain `uv sync`; run `uv sync --all-extras` |
 | "I can't help with that request." (`refused: off_topic`) | Ask a biomedical research question; greetings are refused |
 | "I couldn't support that answer with the retrieved evidence." | The verifier rejected the draft. Rephrase, or use a larger model |
+| `milvus-load` fails with `channel not available` (503), and the Milvus log shows `Failed to open local file 'files/json_stats/...'` | A Milvus 2.6 local-storage bug after a restart. `deploy/milvus/user.yaml` turns JSON stats off; restart Milvus: `docker compose -f deploy/compose.full.yml --profile milvus restart milvus` |
 | `make docker`: `/v1/ask` returns 500, and the API log shows `ReadTimeout` | Ollama is running on the CPU in Docker. Use a GPU ([5.2](#52-the-full-stack-in-docker)) or the native Ollama |
 | Each command is slow to start | The embedding and reranking models load on every CLI call. Keep the API running and use the chat page instead |

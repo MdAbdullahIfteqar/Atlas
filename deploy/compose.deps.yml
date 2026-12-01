@@ -1,0 +1,26 @@
+# Publish the stack's backing services on the host, so the API can run outside Docker
+# (in the VS Code debugger, or `atlas serve api`) and still use them. An override for
+# deploy/compose.full.yml:
+#   make docker-deps        # every container except api, with these ports
+# Bound to 127.0.0.1 only: nothing is reachable from other machines.
+# Host ports avoid the ones already taken on a dev machine: the native Ollama (11434) and the
+# dev databases in deploy/docker-compose.yml (Milvus 19530/9091, MLflow 5000, pgvector 5433).
+services:
+  embed:
+    ports: ["127.0.0.1:8001:8001"]
+  rerank:
+    ports: ["127.0.0.1:8002:8002"]
+  redis:
+    ports: ["127.0.0.1:6379:6379"]
+  postgres:
+    ports: ["127.0.0.1:5434:5432"]
+  milvus:
+    ports: ["127.0.0.1:19531:19530"]
+  mlflow:
+    ports: ["127.0.0.1:5001:5000"]
+  ollama:
+    ports: ["127.0.0.1:11435:11434"]
+  mcp-retrieval:
+    ports: ["127.0.0.1:8765:8765"]
+  mcp-notes:
+    ports: ["127.0.0.1:8766:8765"]
