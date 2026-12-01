@@ -1,0 +1,215 @@
+# The whole Atlas stack on one machine: a rehearsal for Kubernetes (Stage 12).
+#   make build-images                     # build api, embed, rerank, mcp images
+#   make stack-up                         # cpu profile (Ollama) + milvus profile
+#   make stack-smoke                      # waits for /readyz, then one /v1/ask
+#   make stack-down
+# Profiles: cpu (Ollama), gpu (vLLM, needs the NVIDIA runtime), milvus (the vector store).
+# Only the API is published on the host (http://localhost:8000); everything else talks on the
+# compose network by service name. Secrets come from ../.env (never written here).
+
+name: atlas-stack
+
+x-atlas-env: &atlas-env
+  env_file:
+    - path: ../.env
+      required: false              # the stack starts without it; Slack/email tools just fail
+
+x-py-health: &py-health            # the slim images have no curl: use Python's urllib
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 30s
+
+services:
+  api:
+    image: atlas-api:latest
+    build: {context: .., dockerfile: docker/Dockerfile.api}
+    <<: *atlas-env
+    environment:
+      ATLAS_CONFIG: /app/configs/default.yaml
+      OLLAMA_URL: http://ollama:11434
+      MILVUS_URI: http://milvus:19530
+      EMBED_URL: http://embed:8001
+      RERANK_URL: http://rerank:8002
+      REDIS_URL: redis://redis:6379/0
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      AGENT_CHECKPOINT_DB_URL: ${AGENT_CHECKPOINT_DB_URL:-}
+    volumes:
+      - ../configs:/app/configs:ro   # config is mounted, not baked into the image
+      - ../data:/app/data            # chunks, BM25 index, checkpoints
+    ports: ["8000:8000"]
+    depends_on:
+      embed: {condition: service_healthy}
+      rerank: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      ollama: {condition: service_healthy, required: false}
+      milvus: {condition: service_healthy, required: false}
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+    restart: unless-stopped
+
+  embed:
+    image: atlas-embed:latest
+    build: {context: .., dockerfile: docker/Dockerfile.embed}
+    environment:
+      EMBED_MODEL: sentence-transformers/all-MiniLM-L6-v2
+      EMBED_BATCH_SIZE: "64"
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/readyz')"]
+    restart: unless-stopped
+
+  rerank:
+    image: atlas-rerank:latest
+    build: {context: .., dockerfile: docker/Dockerfile.rerank}
+    environment:
+      RERANK_MODEL: cross-encoder/ms-marco-MiniLM-L-6-v2
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/readyz')"]
+    restart: unless-stopped
+
+  mcp-retrieval:
+    image: atlas-mcp:latest
+    build: {context: .., dockerfile: docker/Dockerfile.mcp}
+    command: ["atlas", "mcp", "serve", "retrieval", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    environment:
+      ATLAS_CONFIG: /app/configs/default.yaml
+      OLLAMA_URL: http://ollama:11434
+      MILVUS_URI: http://milvus:19530
+      EMBED_URL: http://embed:8001
+      RERANK_URL: http://rerank:8002
+    volumes: ["../configs:/app/configs:ro", "../data:/app/data:ro"]
+    depends_on:
+      embed: {condition: service_healthy}
+      rerank: {condition: service_healthy}
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8765), 2)"]
+    restart: unless-stopped
+
+  mcp-notes:
+    image: atlas-mcp:latest
+    command: ["atlas", "mcp", "serve", "notes", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    environment:
+      NOTES_DB_URL: postgresql+psycopg://atlas:${PGVECTOR_PASSWORD:-atlas}@postgres:5432/atlas
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8765), 2)"]
+    restart: unless-stopped
+
+  mcp-slack:
+    image: atlas-mcp:latest
+    command: ["atlas", "mcp", "serve", "slack", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    environment:
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}   # from .env only; this server sees no other secret
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8765), 2)"]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  postgres:                        # pgvector + the notes database + agent checkpoints
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: ${PGVECTOR_PASSWORD:-atlas}
+      POSTGRES_DB: atlas
+    volumes: ["stack-pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas -d atlas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  milvus:
+    image: milvusdb/milvus:v2.6.4
+    profiles: ["milvus"]
+    command: ["milvus", "run", "standalone"]
+    security_opt: ["seccomp:unconfined"]
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+      DEPLOY_MODE: STANDALONE
+    volumes:
+      - stack-milvus:/var/lib/milvus
+      - ./milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml
+      - ./milvus/user.yaml:/milvus/configs/user.yaml
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000",
+              "--backend-store-uri", "sqlite:////mlflow/mlflow.db",
+              "--artifacts-destination", "/mlflow/artifacts"]
+    volumes: ["stack-mlflow:/mlflow"]
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+    restart: unless-stopped
+
+  ollama:                          # cpu tier (and the default model server)
+    image: ollama/ollama:0.12.6
+    profiles: ["cpu"]
+    volumes: ["stack-ollama:/root/.ollama"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  ollama-pull:                     # one-shot: pulls the model once, then exits
+    image: ollama/ollama:0.12.6
+    profiles: ["cpu"]
+    environment: {OLLAMA_HOST: "http://ollama:11434"}
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-llama3.2:3b}"]
+    depends_on:
+      ollama: {condition: service_healthy}
+
+  vllm:                            # gpu tier: the official image, no custom Dockerfile
+    image: vllm/vllm-openai:v0.11.0
+    profiles: ["gpu"]
+    command: ["--model", "${VLLM_MODEL:-Qwen/Qwen2.5-3B-Instruct}", "--max-model-len", "4096",
+              "--gpu-memory-utilization", "0.85"]
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes: ["stack-hf:/root/.cache/huggingface"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      start_period: 300s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  stack-pg:
+  stack-milvus:
+  stack-mlflow:
+  stack-ollama:
+  stack-hf:

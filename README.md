@@ -2231,5 +2231,41 @@ Compose and Kubernetes, and measures load, failure and cost.
 - **Test:** `uv run pytest tests/services/test_api.py tests/services/test_embed_rerank.py`
 - **Expected:** `6 passed`
 
+### Full stack with Docker Compose
+
+- **Images** ([docker/](docker)): `Dockerfile.api`, `Dockerfile.embed`, `Dockerfile.rerank` and
+  `Dockerfile.mcp`. The MCP image picks its server by command.
+  - All four are multi-stage uv builds on `python:3.11-slim`, run as a non-root user, and never
+    copy `.env` (`.dockerignore` excludes it).
+  - The API image has no torch: embeddings and reranking come from the services.
+  - The embed and rerank images download their model at build time. Pass
+    `--build-arg PRELOAD_MODEL=0` for a smaller image.
+  - Configs are mounted (`../configs:/app/configs`), not baked in.
+- **Stack** ([deploy/compose.full.yml](deploy/compose.full.yml), project `atlas-stack`):
+  - Services: api, embed, rerank, mcp-retrieval, mcp-notes, mcp-slack, redis, postgres
+    (pgvector), mlflow.
+  - Profiles: `cpu` (Ollama, plus a one-shot model pull), `gpu` (the official
+    `vllm/vllm-openai` image) and `milvus`.
+  - Every service has a healthcheck. The api waits for healthy embed, rerank and redis (and
+    Ollama/Milvus when their profiles are on).
+  - Only the API is published, at http://localhost:8000. Secrets come from `.env` by reference
+    (`${SLACK_BOT_TOKEN}`), and each MCP server gets only its own.
+- **Commands:**
+
+  ```powershell
+  make build-images
+  make stack-up                                              # cpu + milvus profiles
+  make stack-up PROFILES="--profile gpu --profile milvus"    # vLLM instead of Ollama
+  make stack-smoke
+  make stack-down
+  ```
+
+- **Expected smoke output:** `ready`, the JSON answer, then `OK: decision=<yes|no|maybe|insufficient>`.
+- **Test (unit):** `uv run pytest tests/deploy/test_full_compose.py`
+- **Expected:** `5 passed, 1 deselected` (the compose checks plus one Dockerfile check per image)
+- **Test (integration):** `uv run pytest tests/deploy/test_full_compose.py -m integration`, which
+  runs `make stack-up` then `make stack-smoke`.
+
+
 
 ## Stage 13 — Harness engineering

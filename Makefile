@@ -8,7 +8,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 CONFIG ?= configs/hello.yaml
 
 # These targets are commands, not files, so make always runs them.
-.PHONY: install lint test test-all run eval eval-compare eval-all up down logs
+.PHONY: install lint test test-all run eval eval-compare eval-all up down logs \n	build-images stack-up stack-down stack-smoke
 
 install: ## Create .venv and install every dependency from uv.lock
 	uv sync
@@ -46,3 +46,19 @@ down: ## Stop and remove the containers (the pgdata volume is kept)
 
 logs: ## Follow service logs (Ctrl-C to stop)
 	$(COMPOSE) logs -f
+
+# ---- Stage 12: the full stack (deploy/compose.full.yml) ----
+STACK := docker compose -f deploy/compose.full.yml
+PROFILES ?= --profile cpu --profile milvus
+
+build-images: ## Build the api, embed, rerank and mcp images
+	$(STACK) build api embed rerank mcp-retrieval
+
+stack-up: ## Start the full stack (PROFILES="--profile gpu --profile milvus" for vLLM)
+	$(STACK) $(PROFILES) up -d
+
+stack-down: ## Stop the full stack (volumes are kept)
+	$(STACK) $(PROFILES) down
+
+stack-smoke: ## Wait for /readyz, then one /v1/ask that must return a decision
+	bash scripts/smoke.sh http://localhost:8000

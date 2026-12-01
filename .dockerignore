@@ -1,0 +1,17 @@
+# Keep the build context small and secrets out of images.
+.env
+.env.*
+!.env.example
+.venv
+.git
+**/__pycache__
+.pytest_cache
+.ruff_cache
+data
+results
+mlruns
+deploy/mlartifacts
+deploy/milvus
+eval/reports
+*.gguf
+*.safetensors

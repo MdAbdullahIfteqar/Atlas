@@ -15,6 +15,7 @@ from atlas.agents.state import AgentDeps
 from atlas.config import AtlasConfig
 
 AGENT_TOPIC_THRESHOLD = 0.02
+DEFAULT_EMBED = "sentence-transformers/all-MiniLM-L6-v2"
 
 
 def build_deps(cfg: AtlasConfig, gate: Any = None, mcp_manager: Any = None) -> AgentDeps:
@@ -48,5 +49,12 @@ def build_deps(cfg: AtlasConfig, gate: Any = None, mcp_manager: Any = None) -> A
     topic = {"enabled": True, "threshold": AGENT_TOPIC_THRESHOLD}
     guard_cfg = cfg.guardrails.get("input") or {"mode": "block", "topic": topic}
     deps = AgentDeps(llm, retriever, None, registry, gate or AutoDeny(), settings, judge)
-    deps.input_guard = build_input_guard(guard_cfg)
+    from atlas.retrieve.pipeline import _make_embedder
+
+    # The topic check's embedder: the embed service when EMBED_URL is set (no torch in the API).
+    embed_model = (cfg.retrieval or {}).get("embed", {}).get("model", DEFAULT_EMBED)
+    topic_on = guard_cfg.get("topic", {}).get("enabled")
+    deps.input_guard = build_input_guard(
+        guard_cfg, _make_embedder(embed_model) if topic_on else None
+    )
     return deps

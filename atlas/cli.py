@@ -843,6 +843,9 @@ def mcp_serve(
     name: Annotated[str, typer.Argument(help="Which server: " + ", ".join(MCP_SERVERS))],
     transport: Annotated[str, typer.Option(help="stdio or http (streamable HTTP).")] = "stdio",
     port: Annotated[int, typer.Option(help="Port for --transport http.")] = 8765,
+    host: Annotated[
+        str, typer.Option(help="Bind address for http (0.0.0.0 inside containers).")
+    ] = "127.0.0.1",
 ) -> None:
     """Run one Atlas MCP server (stdio for desktop clients, http for remote ones)."""
     import importlib
@@ -854,7 +857,7 @@ def mcp_serve(
         raise typer.Exit(code=2)
     server = importlib.import_module(MCP_SERVERS[name]).build_server()
     if transport == "http":
-        server.run("streamable-http", port=port)  # http://127.0.0.1:<port>/mcp
+        server.run("streamable-http", host=host, port=port)  # http://<host>:<port>/mcp
     else:
         server.run("stdio")
 
