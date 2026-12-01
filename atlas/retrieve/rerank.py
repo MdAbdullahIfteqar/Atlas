@@ -12,6 +12,7 @@ more accurate, but it must run once per (query, chunk) pair. So only the first s
 # Read type hints lazily, as in the other atlas modules.
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
@@ -29,14 +30,20 @@ class CrossEncoderReranker:
     ) -> None:
         self.model_name, self.batch_size, self.device = model_name, batch_size, device
         self._model: Any = None  # loaded on first use
+        # Guards the lazy load: concurrent first requests (API thread pool) must not each
+        # load their own copy (that ran a server out of memory in the Stage 12 load test).
+        self._load_lock = threading.Lock()
+        self._infer_lock = threading.Lock()  # see rerank()
 
     @property
     def model(self) -> Any:
         """The CrossEncoder, loaded once."""
         if self._model is None:
-            from sentence_transformers import CrossEncoder  # lazy: imports torch
+            with self._load_lock:
+                if self._model is None:  # another thread may have loaded it meanwhile
+                    from sentence_transformers import CrossEncoder  # lazy: imports torch
 
-            self._model = CrossEncoder(self.model_name, device=self.device)
+                    self._model = CrossEncoder(self.model_name, device=self.device)
         return self._model
 
     def rerank(self, query: str, hits: Sequence[Hit], top_n: int = 5) -> list[Hit]:
@@ -46,9 +53,11 @@ class CrossEncoderReranker:
         """
         if not hits:
             return []
-        scores = self.model.predict(
-            [(query, h.text) for h in hits], batch_size=self.batch_size, show_progress_bar=False
-        )
+        model = self.model
+        with self._infer_lock:  # the tokenizer isn't safe for concurrent use: one call at a time
+            scores = model.predict(
+                [(query, h.text) for h in hits], batch_size=self.batch_size, show_progress_bar=False
+            )
         rescored = [
             replace(h, score=float(s), metadata={**h.metadata, "first_stage_score": h.score})
             for h, s in zip(hits, scores, strict=True)

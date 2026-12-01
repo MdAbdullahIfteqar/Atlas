@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,10 @@ class Embedder:
         self.normalize = normalize
         self.device = device  # None: sentence-transformers picks GPU if available, else CPU
         self._model: Any = None  # loaded on first use (see model)
+        # Guards the lazy load: concurrent first requests (API thread pool) must not each
+        # load their own copy (that ran a server out of memory in the Stage 12 load test).
+        self._load_lock = threading.Lock()
+        self._infer_lock = threading.Lock()  # see encode()
         self._db: sqlite3.Connection | None = None
         if cache_dir is not None:  # None turns the cache off
             Path(cache_dir).mkdir(parents=True, exist_ok=True)
@@ -53,9 +58,11 @@ class Embedder:
     def model(self) -> Any:
         """The SentenceTransformer, loaded once on first access."""
         if self._model is None:
-            from sentence_transformers import SentenceTransformer  # lazy: imports torch
+            with self._load_lock:
+                if self._model is None:  # another thread may have loaded it meanwhile
+                    from sentence_transformers import SentenceTransformer  # lazy: imports torch
 
-            self._model = SentenceTransformer(self.model_name, device=self.device)
+                    self._model = SentenceTransformer(self.model_name, device=self.device)
         return self._model
 
     @property
@@ -68,7 +75,15 @@ class Embedder:
         return hashlib.sha1(f"{self.model_name}\x00{text}".encode()).hexdigest()
 
     def encode(self, texts: Sequence[str]) -> np.ndarray:
-        """Embed texts -> float32 array of shape (len(texts), dim); cached texts aren't re-run."""
+        """Embed texts -> float32 array of shape (len(texts), dim); cached texts aren't re-run.
+
+        One call at a time per embedder: the tokenizer and the SQLite cache connection aren't
+        safe for concurrent use (concurrent API requests crashed the server without this).
+        """
+        with self._infer_lock:
+            return self._encode(texts)
+
+    def _encode(self, texts: Sequence[str]) -> np.ndarray:
         keys = [self._key(t) for t in texts]
         found: dict[str, np.ndarray] = {}
         if self._db is not None and keys:

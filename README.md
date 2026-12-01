@@ -2425,6 +2425,69 @@ Compose and Kubernetes, and measures load, failure and cost.
 - **Test:** `uv run pytest tests/cache/test_semantic_cache.py` (fakeredis, fixed embeddings)
 - **Expected:** `5 passed`
 
+### Load test and failure drill
+
+- **Autoscaling** (`autoscaling.enabled: true` in the Helm values):
+  - `autoscaling/v2` HPAs for api, embed and rerank at 70% CPU, from their base replica count
+    up to 6 replicas.
+  - Ingestion workers scale on the Redis stream backlog with KEDA (`autoscaling.workers.keda`),
+    or on CPU (`autoscaling.workers.cpu`).
+  - kind needs metrics-server installed for HPAs to act.
+- **Load test** ([loadtest/locustfile.py](loadtest/locustfile.py), `uv sync --extra load`):
+  - Request mix: 70% `/v1/ask`, 20% `/v1/ask/stream` and 10% `/v1/agent` (tool tasks, never
+    approved).
+  - Questions come from 500 test-split questions. 20% of asks repeat an earlier one, reworded, to
+    exercise the cache.
+  - The stream task reports time to first token as its own stat, `TTFT`.
+  - `bash scripts/loadtest.sh <host>` runs 10, 50 and 100 users for 5 minutes each and writes
+    `results/load/u<users>_stats.csv`, plus cache hit/miss counts per level.
+- **What each level means:** 10 users is light traffic, 50 is the target load, and 100 is
+  overload: it finds the knee where p95 latency and errors rise.
+- **Cost per 1,000 queries:** cluster cost per hour / (requests per hour / 1000). The cluster
+  cost comes from [configs/cost.yaml](configs/cost.yaml): GPU nodes x hourly price plus CPU nodes
+  x hourly price. Example: 2 x $2 + 3 x $0.2 = $4.60/h; at 18,000 requests/h that's $0.256 per
+  1k queries.
+- **Node-drain drill:** `bash scripts/chaos_node.sh <host>`.
+  - It cordons and drains one worker node during a 50-user run, waits 3 minutes, then uncordons
+    it.
+  - It writes the error rate during the drain to `results/load/drain.json`, which passes if
+    ≤ 2%. The PodDisruptionBudgets and topology spread are what keep api and gateway replicas up.
+- **Report:** `uv run atlas report load --dir results/load` writes
+  [eval/reports/stage12_load.md](eval/reports/stage12_load.md).
+- **Results** (a single machine, not a cluster: see the context in the report):
+
+  | users | p50 | p95 | req/s | errors | cache hit |
+  |---|---|---|---|---|---|
+  | 10 | 24 s | 29 s | 0.44 | 0% | – (no Redis) |
+  | 50 | 69 s | 97 s | 0.26 | 0% | – |
+  | 100 | – | – | 0.00 | – | – (no request finished in 2 min) |
+
+  - **The ceiling is Ollama.** It answers one request at a time, about 7 s each, so this machine
+    caps at roughly 0.45 req/s and extra users only queue.
+  - **Two bugs found and fixed during the run:**
+    - **Out of memory:** lazy model loads weren't thread-safe, so concurrent first requests
+      loaded 49 copies.
+    - **Native crash:** concurrent tokenizer and SQLite use on one embedder or cross-encoder
+      crashed the process. Each model now runs one call at a time.
+  - After the fixes, the API survived all three levels with 0 errors.
+  - The node-drain drill and real cost numbers need a Kubernetes cluster.
+- **Test:** `uv run pytest tests/perf/test_load_report.py`
+- **Expected:** `4 passed`. Without helm, the HPA render check skips: `3 passed, 1 skipped`.
+
+### Stage 12 exit checklist
+
+- [x] Services, images, Compose stack, Helm chart, gateway, Milvus migration, ingestion queue,
+      cache and autoscaling are written and unit-tested.
+- [x] Load test run on one machine; report committed; the API survives 100 users with 0 errors
+      after the two concurrency fixes.
+- [ ] Compose smoke (`make stack-up && make stack-smoke`): pending, the images are still
+      building here.
+- [ ] kind + Helm (`make kind-up && make helm-install && make helm-test`): needs `kind` and
+      `helm` installed.
+- [ ] Load test on a cluster and the node-drain drill (`scripts/loadtest.sh`,
+      `scripts/chaos_node.sh`): needs a cluster.
+
+
 
 
 

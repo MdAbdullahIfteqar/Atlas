@@ -1108,6 +1108,28 @@ def worker_ingest(
         t.join()
 
 
+@report_app.command("load")
+def report_load(
+    directory: Annotated[
+        Path, typer.Option("--dir", help="Locust CSVs (scripts/loadtest.sh).")
+    ] = Path("results/load"),
+    cost: Annotated[Path, typer.Option(exists=True, help="Cost config.")] = Path(
+        "configs/cost.yaml"
+    ),
+    out: Annotated[Path, typer.Option(help="Report file.")] = Path("eval/reports/stage12_load.md"),
+) -> None:
+    """Stage 12 load report: p50/p95, req/s, errors, cache hit rate, $ per 1k, node drain."""
+    from atlas.perf.load_report import build_report, load_cost
+
+    levels = build_report(directory, load_cost(cost), out)
+    if not levels:
+        typer.echo(
+            f"Error: no u<users>_stats.csv in {directory}; run scripts/loadtest.sh", err=True
+        )
+        raise typer.Exit(code=1)
+    typer.echo(out.read_text(encoding="utf-8"))
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

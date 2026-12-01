@@ -174,3 +174,16 @@ milvus:
     mode: standalone
   pulsarv3:
     enabled: false
+
+# Autoscaling (Stage 12): CPU HPAs for the request-serving services. kind needs metrics-server
+# for HPAs to act (kubectl apply -f metrics-server manifest with --kubelet-insecure-tls).
+autoscaling:
+  enabled: false
+  targets: [api, embed, rerank]
+  cpuTargetPercent: 70
+  maxReplicas: 6
+  workers:                  # ingestion workers: KEDA on the stream backlog, or CPU
+    keda: false             # true needs KEDA installed (scales on pending stream entries)
+    cpu: false
+    maxReplicas: 8
+    pendingPerReplica: 500
