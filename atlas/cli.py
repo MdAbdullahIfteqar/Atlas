@@ -1060,6 +1060,54 @@ def serve_rerank(
     _serve_service("rerank", host, port)
 
 
+# `atlas worker ...`: background workers (Stage 12).
+worker_app = typer.Typer(help="Background workers.", no_args_is_help=True)
+app.add_typer(worker_app, name="worker")
+
+
+@worker_app.command("ingest")
+def worker_ingest(
+    concurrency: Annotated[int, typer.Option(help="Worker threads in this process.")] = 1,
+    metrics_port: Annotated[int, typer.Option(help="Prometheus /metrics port (0 = off).")] = 9100,
+    config: Annotated[
+        Path, typer.Option(exists=True, help="Atlas config (chunker, store).")
+    ] = Path("configs/default.yaml"),
+) -> None:
+    """Consume the ingestion stream: chunk, embed (EMBED_URL), upsert into the store, ack."""
+    import os
+    import socket
+    import threading
+
+    import redis
+    from prometheus_client import start_http_server
+
+    from atlas.ingest.chunking import get_chunker
+    from atlas.ingest.queue import IngestMetrics, IngestWorker, ShardAppender
+    from atlas.retrieve.pipeline import DEFAULT_EMBED, _make_embedder
+    from atlas.stores.factory import get_store
+
+    cfg = _load_or_exit(config, None)
+    r_cfg = cfg.retrieval or {}
+    client = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
+    embedder = _make_embedder(r_cfg.get("embed", {}).get("model", DEFAULT_EMBED))
+    store = get_store(r_cfg.get("store", {"type": "faiss"}))
+    metrics = IngestMetrics()
+    if metrics_port:
+        start_http_server(metrics_port, registry=metrics.registry)
+    host = socket.gethostname()
+    threads = []
+    for i in range(concurrency):
+        name = f"{host}-{i}"
+        worker = IngestWorker(client, get_chunker(r_cfg.get("chunker", "fixed")), embedder, store,
+                              consumer=name, bm25=ShardAppender(name), metrics=metrics)  # fmt: skip
+        t = threading.Thread(target=worker.run_forever, name=name, daemon=True)
+        t.start()
+        threads.append(t)
+    typer.echo(f"{concurrency} ingest worker(s) running; metrics on :{metrics_port}")
+    for t in threads:
+        t.join()
+
+
 # Lets `python -m atlas.cli run ...` work too.
 if __name__ == "__main__":
     app()

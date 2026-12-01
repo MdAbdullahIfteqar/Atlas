@@ -18,6 +18,7 @@ start-up; tests pass an ApiDeps instead.
 # Read type hints lazily, as in the other atlas modules.
 from __future__ import annotations
 
+import hmac
 import json
 import uuid
 from collections.abc import Callable, Iterator
@@ -41,6 +42,7 @@ class ApiDeps:
     graph: Any = None  # the agent graph (with a checkpointer and an InterruptGate)
     input_guard: Any = None  # Stage 9 InputGuard
     checks: dict[str, Callable[[], bool]] = field(default_factory=dict)  # readiness checks
+    enqueue: Callable[[list[dict[str, Any]]], int] | None = None  # ingestion queue (Redis)
 
 
 class AskRequest(BaseModel):
@@ -55,6 +57,20 @@ class AgentRequest(BaseModel):
 
     input: str = Field(min_length=1, max_length=4000)
     thread_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
+
+
+class IngestDoc(BaseModel):
+    """One document to ingest."""
+
+    doc_id: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class IngestRequest(BaseModel):
+    """Documents for the ingestion queue."""
+
+    documents: list[IngestDoc] = Field(min_length=1, max_length=10_000)
 
 
 class ResumeRequest(BaseModel):
@@ -125,8 +141,13 @@ def deps_from_env() -> ApiDeps:
     if env("REDIS_URL"):
         import redis
 
+        from atlas.ingest.queue import enqueue_documents
+
         client = redis.Redis.from_url(env("REDIS_URL") or "")
         checks["redis"] = lambda: bool(client.ping())
+        enqueue = lambda docs: enqueue_documents(client, docs)  # noqa: E731
+    else:
+        enqueue = None
     store = (cfg.retrieval or {}).get("store", {})
     if store.get("type") == "milvus":
         checks["vector_store"] = _http_ok(store["uri"].replace(":19530", ":9091") + "/healthz")
@@ -136,12 +157,13 @@ def deps_from_env() -> ApiDeps:
         graph=build_agent_graph(agent, checkpointer=build_checkpointer()),
         input_guard=agent.input_guard,
         checks=checks,
+        enqueue=enqueue,
     )
 
 
 def create_app(deps: ApiDeps | None = None) -> Any:
     """The FastAPI app (deps built from env at start-up when not given)."""
-    from fastapi import FastAPI, HTTPException
+    from fastapi import FastAPI, Header, HTTPException
     from fastapi.responses import StreamingResponse
 
     state: dict[str, Any] = {"deps": deps}
@@ -237,6 +259,19 @@ def create_app(deps: ApiDeps | None = None) -> Any:
             return {"interrupted": False, "thread_id": req.thread_id, "answer": refusal}
         cfg = {"configurable": {"thread_id": req.thread_id}}
         return _agent_reply(run_agent(graph, req.input, cfg), req.thread_id)
+
+    @app.post("/v1/ingest", status_code=202)
+    def ingest(req: IngestRequest, x_api_key: str | None = Header(default=None)) -> dict[str, Any]:
+        """Admin only (X-API-Key must equal ATLAS_ADMIN_KEY): queue documents for the workers."""
+        expected = env("ATLAS_ADMIN_KEY")
+        if not expected:
+            raise HTTPException(503, "ingestion disabled: ATLAS_ADMIN_KEY is not set")
+        if not x_api_key or not hmac.compare_digest(x_api_key, expected):
+            raise HTTPException(401, "invalid or missing X-API-Key")
+        if state["deps"].enqueue is None:
+            raise HTTPException(503, "ingestion queue not configured (REDIS_URL)")
+        queued = state["deps"].enqueue([d.model_dump() for d in req.documents])
+        return {"queued": queued}
 
     @app.post("/v1/agent/resume")
     def resume(req: ResumeRequest) -> dict[str, Any]:

@@ -77,6 +77,17 @@ services:
     resources:
       requests: {cpu: 100m, memory: 256Mi}
       limits: {cpu: "1", memory: 1Gi}
+  ingest-worker:            # Redis-stream ingestion workers (port = their /metrics)
+    enabled: true
+    image: atlas-embed        # needs the chunker + store clients; embeddings via EMBED_URL
+    port: 9100
+    replicas: 2               # scale ingestion separately from query traffic
+    http: false
+    args: ["atlas", "worker", "ingest", "--concurrency", "2", "--metrics-port", "9100"]
+    secretEnv: []
+    resources:
+      requests: {cpu: 250m, memory: 512Mi}
+      limits: {cpu: "1", memory: 2Gi}
   mcp-retrieval:
     enabled: true
     image: atlas-mcp

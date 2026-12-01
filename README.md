@@ -2375,6 +2375,35 @@ Compose and Kubernetes, and measures load, failure and cost.
 - **Expected:** `3 passed, 1 deselected`. The integration spot check runs with `-m integration`
   against a running Milvus.
 
+### Ingestion queue
+
+- **Flow** ([atlas/ingest/queue.py](atlas/ingest/queue.py)):
+  `POST /v1/ingest` → Redis stream `ingest:docs` → consumer group `workers` → up to 64 docs per
+  read → chunk → embed in batches (the embed service) → upsert (idempotent by `chunk_id`) →
+  append to the worker's BM25 shard → `XACK`.
+- **Enqueue:**
+  - `POST /v1/ingest {"documents": [{doc_id, text, metadata}]}` is admin only. The `X-API-Key`
+    header must equal `ATLAS_ADMIN_KEY` (a secret), and it answers `202 {"queued": n}`.
+  - From Python: `enqueue_documents(redis, docs)`.
+- **Workers:** `uv run atlas worker ingest --concurrency 2` (each thread is one consumer, with
+  `/metrics` on port 9100).
+  - Scale by adding consumers: `services.ingest-worker.replicas` in the Helm values. Redis gives
+    each message to one consumer in the group.
+  - Metrics: `atlas_ingest_docs_total`, `atlas_ingest_batch_seconds` and
+    `atlas_ingest_dead_letters_total`.
+- **Failures and the dead-letter queue:**
+  - A failed batch is retried one document at a time, so one bad document can't block the
+    others.
+  - A failing document is re-queued, with attempts counted in `ingest:attempts`. After 3 attempts
+    it goes to the `ingest:dead` stream, along with its error.
+  - Fix the cause, then replay: `python -c "import redis; from atlas.ingest.queue import replay_dead; print(replay_dead(redis.Redis()))"`
+- **BM25 trade-off:** rank_bm25 can't add to a built index, so each worker appends its chunks to
+  `data/processed/bm25_shards/<consumer>.jsonl`, and a periodic rebuild merges them. New
+  documents can be found by dense search at once, and by BM25 after the next rebuild.
+- **Test:** `uv run pytest tests/ingest/test_queue.py` (fakeredis)
+- **Expected:** `4 passed`
+
+
 
 
 
