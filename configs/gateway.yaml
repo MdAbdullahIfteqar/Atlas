@@ -1,0 +1,22 @@
+# LLM gateway upstreams (atlas serve gateway; GATEWAY_CONFIG points here).
+#   tier gpu: vLLM replicas, picked by weighted round-robin among the healthy ones
+#   tier cpu: Ollama, used only when no GPU upstream serving the model is healthy
+#             (responses then carry x-atlas-fallback: true)
+# model_map renames a model for one upstream (Ollama has no "atlas-lora": it serves the base).
+upstreams:
+  - name: vllm-0
+    base_url: "${VLLM_0_URL:-http://atlas-vllm-0.atlas-vllm:8000/v1}"
+    models: [base, atlas-lora, atlas-qlora]
+    tier: gpu
+    weight: 1
+  - name: vllm-1
+    base_url: "${VLLM_1_URL:-http://atlas-vllm-1.atlas-vllm:8000/v1}"
+    models: [base, atlas-lora, atlas-qlora]
+    tier: gpu
+    weight: 1
+  - name: ollama
+    base_url: "${OLLAMA_URL:-http://atlas-ollama:11434}/v1"
+    models: [base, atlas-lora, atlas-qlora]
+    tier: cpu
+    weight: 1
+    model_map: {base: "llama3.2:3b", atlas-lora: "llama3.2:3b", atlas-qlora: "llama3.2:3b"}

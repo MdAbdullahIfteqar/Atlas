@@ -8,7 +8,9 @@ image:
 
 # Non-secret settings, shared by every Atlas container through one ConfigMap (12-factor).
 config:
-  ATLAS_CONFIG: /app/configs/default.yaml
+  ATLAS_CONFIG: /app/configs/k8s.yaml           # the LLM is reached through the gateway only
+  LLM_GATEWAY_URL: http://atlas-gateway:8080/v1
+  GATEWAY_CONFIG: /app/configs/gateway.yaml
   OLLAMA_URL: http://atlas-ollama:11434
   MILVUS_URI: http://atlas-milvus:19530
   EMBED_URL: http://atlas-embed:8001
@@ -62,6 +64,19 @@ services:
     resources:
       requests: {cpu: 500m, memory: 1Gi}
       limits: {cpu: "2", memory: 3Gi}
+  gateway:                  # OpenAI-compatible LLM gateway (atlas/services/gateway)
+    enabled: true
+    image: atlas-api          # same code as the API, different command
+    port: 8080
+    replicas: 2
+    http: true
+    args: ["atlas", "serve", "gateway", "--host", "0.0.0.0", "--port", "8080"]
+    spreadAcrossNodes: true
+    pdbMinAvailable: 1
+    secretEnv: []
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: "1", memory: 1Gi}
   mcp-retrieval:
     enabled: true
     image: atlas-mcp
@@ -106,3 +121,27 @@ ingress:
   className: nginx
   host: atlas.localtest.me  # resolves to 127.0.0.1; kind maps host port 80 to the ingress
   path: /v1
+
+# GPU tier: vLLM replicas behind the gateway (off on kind: no GPUs). A StatefulSet, so the
+# replicas have stable names atlas-vllm-0, atlas-vllm-1 ... that configs/gateway.yaml lists.
+vllm:
+  enabled: false
+  image: vllm/vllm-openai:v0.11.0
+  replicas: 2
+  model: meta-llama/Llama-3.2-3B-Instruct
+  tensorParallelSize: 1     # GPUs per replica; 2+ splits each model across a node's GPUs
+  extraArgs: ["--enable-lora", "--lora-modules", "atlas-lora=/adapters/lora", "atlas-qlora=/adapters/qlora",
+              "--served-model-name", "base", "--max-model-len", "4096"]
+  nodeSelector: {nvidia.com/gpu.present: "true"}
+  resources:
+    requests: {cpu: "2", memory: 16Gi}
+    limits: {cpu: "8", memory: 32Gi}
+
+# CPU tier: Ollama (the gateway's fallback; on kind it's the only model server).
+ollama:
+  enabled: true
+  image: ollama/ollama:0.12.6
+  model: llama3.2:3b
+  resources:
+    requests: {cpu: "1", memory: 4Gi}
+    limits: {cpu: "4", memory: 8Gi}

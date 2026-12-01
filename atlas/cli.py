@@ -1011,6 +1011,7 @@ SERVICES = {
     "api": "atlas.services.api.app",
     "embed": "atlas.services.embed.app",
     "rerank": "atlas.services.rerank.app",
+    "gateway": "atlas.services.gateway.app",
 }
 
 
@@ -1039,6 +1040,15 @@ def serve_embed(
 ) -> None:
     """The embedding service (EMBED_MODEL, EMBED_BATCH_SIZE)."""
     _serve_service("embed", host, port)
+
+
+@serve_app.command("gateway")
+def serve_gateway(
+    host: Annotated[str, typer.Option(help="Bind address.")] = "0.0.0.0",
+    port: Annotated[int, typer.Option(help="Port.")] = 8080,
+) -> None:
+    """The LLM gateway: OpenAI-compatible, routes to vLLM replicas, falls back to Ollama."""
+    _serve_service("gateway", host, port)
 
 
 @serve_app.command("rerank")

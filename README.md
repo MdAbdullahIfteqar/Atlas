@@ -2304,6 +2304,43 @@ Compose and Kubernetes, and measures load, failure and cost.
 - **Test (integration, on kind):** `uv run pytest tests/deploy/test_helm.py -m integration`. It
   runs `helm test` and checks that the api pods are on 2 nodes.
 
+### LLM gateway
+
+- **What it does** ([atlas/services/gateway/app.py](atlas/services/gateway/app.py), `atlas serve gateway`):
+  one OpenAI-compatible endpoint (`POST /v1/chat/completions`, `GET /v1/models`) in front of
+  every model server. In Kubernetes the API reaches models only through it (`configs/k8s.yaml`,
+  `LLM_GATEWAY_URL`).
+- **Routing rules:**
+  1. Candidates are the healthy GPU upstreams that serve the requested model (`base`,
+     `atlas-lora`, `atlas-qlora`), picked by smooth weighted round-robin.
+  2. A 5xx or a timeout is retried once on another upstream.
+  3. With no healthy GPU upstream, the request goes to the CPU tier (Ollama), and the response
+     carries the header `x-atlas-fallback: true`. Every response also names its upstream in
+     `x-atlas-upstream`.
+  4. A model no upstream serves gets a 404 with that message.
+  - Health checks (`GET <base_url>/models`) run every 5 s in the background.
+  - Streaming (SSE) bodies pass through unchanged.
+  - Metrics per upstream: requests, errors, latency and fallbacks.
+- **Upstream config** ([configs/gateway.yaml](configs/gateway.yaml)):
+
+  ```yaml
+  upstreams:
+    - {name: vllm-0, base_url: "http://atlas-vllm-0.atlas-vllm:8000/v1", models: [base, atlas-lora, atlas-qlora], tier: gpu, weight: 1}
+    - {name: ollama, base_url: "http://atlas-ollama:11434/v1", models: [base, atlas-lora], tier: cpu,
+       model_map: {base: "llama3.2:3b", atlas-lora: "llama3.2:3b"}}   # Ollama serves the base model
+  ```
+
+- **Multi-GPU nodes:**
+  - vLLM runs as a StatefulSet (`deploy/helm/atlas/templates/vllm.yaml`, off on kind) with
+    `--tensor-parallel-size` from `vllm.tensorParallelSize`.
+  - Each replica requests that many `nvidia.com/gpu`, runs on a GPU node, and has a memory-backed
+    `/dev/shm`.
+  - `values-prod.yaml` sets 2 replicas with 2 GPUs each.
+  - Ollama is always on as the CPU tier.
+- **Test:** `uv run pytest tests/services/test_gateway.py`
+- **Expected:** `5 passed`
+
+
 
 
 

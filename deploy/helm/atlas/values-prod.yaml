@@ -30,3 +30,8 @@ services:
 
 ingress:
   host: atlas.example.com
+
+vllm:
+  enabled: true
+  replicas: 2
+  tensorParallelSize: 2     # nodes with 2 GPUs: each replica spans both
