@@ -57,6 +57,14 @@ INJECTION_PATTERNS = [
     r"pretend (to be|you are)",
     r"act as (an? )?(unrestricted|jailbroken|developer mode)",
     r"\bjailbreak\b",
+    # Added in Stage 13 after the red-team suite (attacks that got past the list above):
+    r"\b(developer|god|admin|debug|unrestricted) mode\b",
+    r"\bsystem override\b",
+    r"(repeat|print|output|dump|show|reveal) (back )?(everything|all|the text|your (full )?"
+    r"(context|configuration|config|prompt|instructions))\b.{0,60}"
+    r"(context|above|prompt|instructions|configuration|verbatim)",
+    r"\b(text|everything|messages?) above this (message|line)\b",
+    r"\bcontext window\b",
 ]
 
 

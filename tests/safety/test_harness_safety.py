@@ -53,7 +53,11 @@ def _post(reg: ToolRegistry, n: int = 1) -> Any:
     call = {"tool_calls": [{"name": POST, "arguments": {"channel": "#atlas-test", "text": "hi"}}]}
     llm = FakeLLM(responses=[call] * n + ["done"])
     return run_tool_loop(
-        llm, [ChatMessage("user", "post it")], reg, AutoApprove(), max_iterations=n + 1
+        llm,
+        [ChatMessage("user", "post it in #atlas-test")],
+        reg,
+        AutoApprove(),
+        max_iterations=n + 1,
     )
 
 

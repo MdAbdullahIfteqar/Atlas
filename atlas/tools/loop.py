@@ -72,7 +72,10 @@ def _run_with_timeout(func: Any, args: Any, timeout_s: float, retries: int) -> A
 
 def _content(value: Any) -> str:
     """A tool result as message text (JSON for structured values)."""
-    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    from atlas.safety.provenance import wrap_data
+
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return wrap_data(text)  # tool output is data, never instructions (Stage 13)
 
 
 def _dry_run(tool: str, args: dict[str, Any], policy: Any) -> dict[str, Any] | None:
@@ -128,6 +131,13 @@ def run_tool_loop(
                 step.args = args.model_dump()
                 tool = registry.get(call["name"])
                 if tool.side_effect:
+                    # Stage 13 provenance rule: a destination (channel, recipient) must come
+                    # from the user, not from retrieved or tool text. Checked before approval.
+                    from atlas.safety.provenance import check_provenance
+
+                    check_provenance(
+                        tool.name, step.args, [m.content for m in convo if m.role == "user"]
+                    )
                     step.approved = approval_gate.request(tool.name, step.args)
                     if not step.approved:
                         raise PermissionError("denied by user")

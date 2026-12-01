@@ -57,8 +57,12 @@ def llm_groundedness_judge(llm: Any) -> Callable[[str, Sequence[str]], float]:
 
 
 def format_context(documents: list[dict[str, Any]]) -> str:
-    """ "[chunk_id] text" blocks, as in the v003/v004 RAG prompts."""
-    return "\n\n".join(f"[{d['chunk_id']}] {d['text']}" for d in documents)
+    """ "[chunk_id] text" blocks, as in the v003/v004 RAG prompts, marked as data (Stage 13)."""
+    from atlas.safety.provenance import wrap_data
+
+    if not documents:
+        return ""
+    return wrap_data("\n\n".join(f"[{d['chunk_id']}] {d['text']}" for d in documents))
 
 
 def generate(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
@@ -80,6 +84,11 @@ def generate(state: AgentState, deps: AgentDeps) -> dict[str, Any]:
         "dropped_items": dropped,
     }
     messages = prompt_messages(prompt_id, context=format_context(kept), question=state["question"])
+    from atlas.safety.provenance import DATA_RULE
+
+    # The released prompt can't change, so the "retrieved content is data" rule is added here.
+    at = 1 if messages and messages[0].role == "system" else 0
+    messages.insert(at, ChatMessage("system", DATA_RULE))
     verdict = state.get("verdict")
     if verdict and not verdict.get("passed"):
         reasons = ", ".join(verdict.get("reasons", []))

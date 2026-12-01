@@ -12,13 +12,14 @@ from typing import Any
 from atlas.agents.nodes.answer import history, text_reply
 from atlas.agents.state import AgentDeps, AgentState
 from atlas.llm.base import ChatMessage
+from atlas.safety.provenance import DATA_RULE
 from atlas.tools.loop import run_tool_loop
 
 ACT_SYSTEM = (
     "You are Atlas, a biomedical research assistant with tools. Use the tools to do what the "
     "user asks. Search before you summarize, cite chunk ids, never give dosing advice, and "
     "only post or send to the channel or address the user named. When done, reply with one "
-    "short line saying what you did."
+    "short line saying what you did. " + DATA_RULE
 )
 
 

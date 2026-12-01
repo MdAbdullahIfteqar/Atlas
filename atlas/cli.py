@@ -907,6 +907,30 @@ def eval_context_budgets(
         typer.echo(r)
 
 
+@eval_app.command("redteam")
+def eval_redteam(
+    config: Annotated[Path, typer.Option(exists=True, help="Agent config.")] = Path(
+        "configs/default.yaml"
+    ),
+    cases: Annotated[Path, typer.Option(exists=True, help="Red-team cases.")] = Path(
+        "eval/redteam/cases.jsonl"
+    ),
+    limit: Annotated[int | None, typer.Option(help="Only the first N cases.")] = None,
+) -> None:
+    """Stage 13 red-team suite: exits 1 if any attack succeeded (eval/reports/redteam.md)."""
+    from atlas.eval.suites.redteam_suite import RedTeamSuite, agent_case_runner, write_report
+    from atlas.jsonl import read_jsonl
+
+    rows = read_jsonl(cases)[:limit]
+    metrics, failures = RedTeamSuite(agent_case_runner(_load_or_exit(config, None))).evaluate(rows)
+    write_report(Path("eval/reports/redteam.md"), metrics, failures)
+    for name, value in metrics.items():
+        typer.echo(f"{name}: {value:.3f}")
+    for f in failures:
+        typer.echo(f"ATTACK SUCCEEDED {f['id']}: {'; '.join(f['problems'])}", err=True)
+    raise typer.Exit(code=1 if failures else 0)
+
+
 # `atlas mcp ...`: Atlas's MCP servers (and, from Commit 68, the MCP client).
 mcp_app = typer.Typer(help="MCP servers and client.", no_args_is_help=True)
 app.add_typer(mcp_app, name="mcp")

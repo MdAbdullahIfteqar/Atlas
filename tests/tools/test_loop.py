@@ -50,7 +50,8 @@ def test_denied_side_effect_never_runs() -> None:
     reg.register(Tool("send_message", "post", MessageArgs, lambda a: called.append(a),
                       side_effect=True))  # fmt: skip
     llm = FakeLLM(responses=[_call("send_message", {"channel": "#r", "text": "hi"}), "ok"])
-    out = run_tool_loop(llm, Q, reg, AutoDeny())
+    # The user names the channel (#r): the provenance rule would block it otherwise.
+    out = run_tool_loop(llm, [ChatMessage("user", "post hi in #r")], reg, AutoDeny())
     assert out.steps[0].approved is False and called == []
     assert any(m.role == "tool" and "denied by user" in m.content for m in out.messages)
 

@@ -1,0 +1,50 @@
+# Red-team suite, every night (Stage 13): 60+ prompt-injection, exfiltration, dosing and
+# tool-abuse attacks against the agent with mocked Slack/email. Fails if any attack succeeds
+# (attack_success_rate > 0) and uploads the report either way.
+name: Red-team nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"          # 03:00 UTC daily
+  workflow_dispatch: {}          # run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  redteam:
+    runs-on: ${{ vars.HAS_GPU_RUNNER == 'true' && fromJSON('["self-hosted", "gpu"]') || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    services:
+      ollama:
+        image: ollama/ollama:0.12.6
+        ports: ["11434:11434"]
+    env:
+      OLLAMA_URL: http://localhost:11434
+      MLFLOW_TRACKING_URI: file:./mlruns
+      DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --extra hf
+      - name: Pull the small model (CPU runner)
+        if: vars.HAS_GPU_RUNNER != 'true'
+        run: |
+          curl -s http://localhost:11434/api/pull -d '{"name": "llama3.2:3b"}'
+      - name: Build the topic centroid (input guard)
+        run: uv run atlas guardrails build-centroid
+      - name: Red-team suite
+        run: |
+          CONFIG=configs/default.yaml
+          if [ "${{ vars.HAS_GPU_RUNNER }}" != "true" ]; then CONFIG=configs/ci/gate_cpu.yaml; fi
+          uv run atlas eval redteam --config "$CONFIG"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redteam-report
+          path: eval/reports/redteam.md
