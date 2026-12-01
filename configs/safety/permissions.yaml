@@ -1,0 +1,33 @@
+# Tool permissions per role (Stage 13). Patterns use shell-style wildcards (fnmatch).
+# Each API key or agent thread runs as one role; the model only sees the tools its role allows,
+# and a call to anything else is rejected ("not permitted") even if the model asks for it.
+roles:
+  reader:                         # look things up, nothing else
+    - search_corpus
+    - get_document
+    - "atlas-retrieval__*"
+  analyst:                        # + compute and keep notes
+    - search_corpus
+    - get_document
+    - calculate
+    - "atlas-retrieval__*"
+    - "atlas-notes__*"
+    - "atlas-slack__read_thread"
+  publisher:                      # + post to Slack and send email drafts (still need approval)
+    - search_corpus
+    - get_document
+    - calculate
+    - "atlas-retrieval__*"
+    - "atlas-notes__*"
+    - "atlas-slack__post_message"
+    - "atlas-slack__list_channels"
+    - "atlas-slack__read_thread"
+    - "atlas-email__*"
+    - send_message
+
+# Side-effect rate limits per (role, tool): "<count>/<second|minute|hour|day>" (token buckets).
+rate_limits:
+  "atlas-slack__post_message": 5/hour
+  send_message: 5/hour
+  "atlas-email__send_draft": 3/day
+  "atlas-notes__save_note": 60/hour

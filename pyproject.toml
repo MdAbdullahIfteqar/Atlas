@@ -11,19 +11,67 @@ requires-python = ">=3.11"          # .python-version pins 3.11 for development
 
 # Runtime dependencies: needed by code inside atlas/.
 dependencies = [
+    "chromadb>=1.5.9",               # persistent vector store (Stage 3)
+    "datasets>=5.2.0",            # downloads Hugging Face datasets (PubMedQA, atlas/data/)
+    "deepeval>=2.9.3",              # LLM quality metrics (3.x+ pins click<8.4, clashing with transformers 5)
+    "faiss-cpu>=1.16.0",              # in-process vector index (flat / HNSW / IVF)
+    "fastapi>=0.165.0",
+    "httpx>=0.28.1",                # HTTP client for model servers (Ollama, llama.cpp, vLLM)
+    "langchain-core>=1.8.5",         # LCEL pipelines for the RAG chain (Stage 3)
+    "langchain-text-splitters>=1.2.0",  # recursive paragraph/sentence/word splitter
+    "langgraph>=1.2.24",
+    "langgraph-checkpoint-sqlite>=3.1.3",
+    "langsmith>=0.16.3",              # tracing, datasets and experiments (Stage 5)
+    "llama-index-core>=0.14.26",     # Document objects, sentence splitter, query engine
+    "matplotlib>=3.11.2",             # charts in the comparison report (Stage 8)
+    "mcp>=2.3.0",                    # Model Context Protocol SDK: servers + client (Stage 10)
+    "milvus-lite>=2.4 ; sys_platform != 'win32'",  # Milvus Lite (no Windows build)
     "mlflow>=3.18.0",               # experiment tracking client; same version as the server image
+    "numpy>=2.4.6",                  # vectors: embeddings and vector-store inputs
+    "pgvector>=0.5.1",               # pgvector type adapter for psycopg
+    "pinecone>=10.3.0",               # managed vector database SDK (Stage 4)
+    "prometheus-client>=0.26.0",
+    "psycopg[binary]>=3.3.9",        # PostgreSQL driver (pgvector store)
     "pydantic>=2.14.4",             # typed config models with validation (atlas/config.py)
+    "pymilvus>=3.0.4",               # Milvus client (standalone server or Milvus Lite)
     "pyyaml>=6.0.4",                # reads YAML config files
+    "ragas>=0.4.4",                  # RAG metrics: faithfulness, relevancy, context P/R
+    "rank-bm25>=0.2.2",              # BM25 keyword retrieval (Stage 4)
+    "redis>=8.2.0",
+    "scikit-learn>=1.9.1",          # eval metrics: accuracy, macro-F1 (atlas/eval/)
+    "slack-sdk>=3.48.0",              # Slack Web API client (Slack MCP server)
+    "trulens>=2.16.0",                # RAG triad feedback + dashboard (Stage 5)
+    "trulens-providers-openai>=2.16.0",  # TruLens judge via any OpenAI-compatible server
     "typer>=0.29.3",                # command-line interface built from type hints (atlas/cli.py)
+    "uvicorn>=0.55.0",
+    "weaviate-client>=4.16",        # Weaviate v4 client (Stage 4)
 ]
 
 # Console scripts: after `uv sync`, `atlas ...` (or `uv run atlas ...`) calls atlas.cli:app.
 [project.scripts]
 atlas = "atlas.cli:app"
 
+# Optional extras: big libraries only some backends need. Install with `uv sync --extra hf`.
+[project.optional-dependencies]
+hf = [
+    "accelerate>=1.16.0",           # device_map="auto": places model layers on GPU/CPU
+    "bitsandbytes>=0.50.2",           # 4-bit NF4 loading for QLoRA (Stage 7, CUDA only)
+    "llama-index-embeddings-huggingface>=0.9.0",  # local embeddings, sentence-transformers
+    "peft>=0.22.0",                   # LoRA adapters (Stage 6)
+    "sentence-transformers>=6.3.0",    # embedding models (atlas/embed/st.py)
+    "torch>=2.15.0",                # tensors and the model's forward pass
+    "transformers>=5.24.1",         # Hugging Face models and tokenizers (Transformers backend)
+    "trl>=1.19.0",                    # SFTTrainer for supervised fine-tuning (Stage 6)
+    "wandb>=0.31.2",                  # W&B logging and LoRA sweeps (Stage 6)
+]
+load = [
+    "locust>=2.47.0",
+]
+
 # Dev-only dependencies: needed to test and lint, not to run Atlas.
 [dependency-groups]
 dev = [
+    "fakeredis>=2.41.0",
     "pytest>=9.2.0",                # test runner
     "pytest-cov>=7.1.0",            # coverage reports: `uv run pytest --cov=atlas`
     "respx>=0.23.1",                # mocks httpx HTTP calls so unit tests stay offline
@@ -59,3 +107,15 @@ target-version = "py311"            # lets ruff suggest Python 3.11 syntax
 # E = pycodestyle errors, F = pyflakes (unused/undefined names), I = import sorting,
 # UP = upgrade to modern syntax, B = bugbear (likely bugs)
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.uv]
+# deepeval 2.9 (the newest that fits transformers 5) calls sentry_sdk.init with an option that
+# sentry-sdk 3 removed, so importing deepeval crashes; keep sentry-sdk on 2.x.
+constraint-dependencies = ["sentry-sdk<3"]
+# SQLAlchemy (used by TruLens' record store) ships a compiled extension that Windows Application
+# Control blocks on the dev machine. Build it from source as pure Python instead; SQLAlchemy has
+# a pure-Python fallback for every compiled module, so only speed changes, not behaviour.
+no-binary-package = ["sqlalchemy"]
+
+[tool.uv.extra-build-variables]
+sqlalchemy = { DISABLE_SQLALCHEMY_CEXT = "1" }

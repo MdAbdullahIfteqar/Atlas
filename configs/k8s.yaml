@@ -1,0 +1,24 @@
+# The API's config inside Kubernetes: every model call goes through the LLM gateway, which picks
+# a vLLM replica (or falls back to Ollama). Retrieval is the default hybrid + rerank, with the
+# embed/rerank services (EMBED_URL / RERANK_URL in the pod env).
+experiment_name: k8s
+llm:
+  backend: vllm                                    # OpenAI-compatible client
+  model: "${LLM_MODEL:-base}"                      # or atlas-lora / atlas-qlora
+  base_url: "${LLM_GATEWAY_URL:-http://atlas-gateway:8080/v1}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v003_rag
+# Same retrieval as configs/default.yaml (load_config has no `from:`; only variants do).
+retrieval:
+  chunker: fixed
+  store: {type: milvus, uri: '${MILVUS_URI:-http://localhost:19530}', collection: atlas_chunks,
+    dim: 384}
+  embed: {model: sentence-transformers/all-MiniLM-L6-v2}
+  mode: hybrid
+  k_each: 50
+  rrf_k: 60
+  weights: [1.0, 1.0]
+  rerank: {enabled: true, model: cross-encoder/ms-marco-MiniLM-L-6-v2, candidates: 50,
+    top_n: 5}
+  k: 5

@@ -1,0 +1,72 @@
+{{- if .Values.autoscaling.enabled }}
+{{- $root := . -}}
+# CPU-based HorizontalPodAutoscalers (autoscaling/v2) for the request-serving services.
+{{- range $name := .Values.autoscaling.targets }}
+{{- $svc := index $root.Values.services $name }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: atlas-{{ $name }}
+  labels:
+    {{- include "atlas.labels" $root | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: atlas-{{ $name }}
+  minReplicas: {{ $svc.replicas }}
+  maxReplicas: {{ $root.Values.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $root.Values.autoscaling.cpuTargetPercent }}
+{{- end }}
+{{- with .Values.autoscaling.workers }}
+{{- if .keda }}
+---
+# Ingestion workers scale on the Redis stream backlog (needs KEDA installed in the cluster).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: atlas-ingest-worker
+  labels:
+    {{- include "atlas.labels" $root | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: atlas-ingest-worker
+  minReplicaCount: 1
+  maxReplicaCount: {{ .maxReplicas }}
+  triggers:
+    - type: redis-streams
+      metadata:
+        address: atlas-redis:6379
+        stream: ingest:docs
+        consumerGroup: workers
+        pendingEntriesCount: {{ .pendingPerReplica | quote }}
+{{- else if .cpu }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: atlas-ingest-worker
+  labels:
+    {{- include "atlas.labels" $root | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: atlas-ingest-worker
+  minReplicas: 1
+  maxReplicas: {{ .maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: {{ $root.Values.autoscaling.cpuTargetPercent }}}
+{{- end }}
+{{- end }}
+{{- end }}

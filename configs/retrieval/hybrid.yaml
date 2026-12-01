@@ -1,0 +1,27 @@
+# Retrieval recipe "hybrid". Hybrid: dense + BM25 fused with reciprocal rank fusion.
+# Use: atlas ask "..." --config configs/retrieval/hybrid.yaml
+experiment_name: rag-hybrid
+llm:
+  backend: ollama
+  model: "${OLLAMA_MODEL:-llama3.2:3b}"
+  base_url: "${OLLAMA_URL:-http://localhost:11434}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v003_rag
+retrieval:
+  chunker: fixed         # chunks_fixed.jsonl and its indexes
+  store: {type: faiss}   # or chroma / pgvector / weaviate / milvus / pinecone (+ their settings)
+  embed: {model: sentence-transformers/all-MiniLM-L6-v2}
+  mode: hybrid
+  k_each: 50             # candidates from each retriever before fusing
+  rrf_k: 60              # RRF damping: bigger = flatter rank weighting
+  weights: [1.0, 1.0]    # [dense, bm25]
+  rerank: {enabled: false}
+  k: 5                   # chunks given to the LLM
+eval:
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

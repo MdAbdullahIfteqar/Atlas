@@ -1,0 +1,13 @@
+# W&B sweep over the LoRA config: 3 ranks x 2 module sets x 2 learning rates = 12 runs.
+# Dry run: atlas finetune sweep --dry-run   (defaults to this spec and lora_base.yaml)
+method: grid                     # try every combination (bayes would pick them adaptively)
+metric:
+  name: eval_loss                # validation loss at the end of training
+  goal: minimize
+parameters:
+  lora.r:
+    values: [8, 16, 64]          # lora.alpha is derived as 2 x r (keeps alpha / r = 2)
+  lora.target_modules:
+    values: [attn, attn_mlp]     # attn = q,k,v,o; attn_mlp = also gate, up, down
+  train.lr:
+    values: [1.0e-4, 2.0e-4]

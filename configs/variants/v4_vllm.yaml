@@ -1,0 +1,28 @@
+# V4-vllm: the LoRA adapter + RAG, served by vLLM (scripts/serve_vllm_lora.sh) and picked
+# per request by its name, atlas-lora. Logged separately from V4: the adapter runs on the bf16
+# base inside vLLM, not on the Transformers backend.
+# Run: make eval VARIANT=v4_vllm   (needs the multi-LoRA vLLM server on port 8000)
+variant: V4-vllm
+experiment_name: variants
+llm:
+  backend: vllm
+  model: "${FT_BASE_MODEL:-meta-llama/Llama-3.2-3B-Instruct}"
+  base_url: "${VLLM_URL:-http://localhost:8000/v1}"
+  adapter_name: atlas-lora
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v003_rag
+rag:
+  enabled: true
+retrieval:
+  from: configs/default.yaml
+eval:
+  suites: [accuracy, ragas, deepeval, trulens]
+  seeds: [0, 1, 2]
+  limit: null
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

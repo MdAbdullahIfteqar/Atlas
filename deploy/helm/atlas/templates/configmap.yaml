@@ -1,0 +1,11 @@
+# Non-secret settings as env vars for every Atlas container (secrets live in .Values.secretName).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: atlas-env
+  labels:
+    {{- include "atlas.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

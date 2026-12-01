@@ -22,9 +22,30 @@ data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
+# Frozen test split: the data stays local (re-create it with `atlas data freeze-eval`); only
+# data/eval/MANIFEST.json, with its sha256, is committed.
+data/eval/*.jsonl
 # Local MLflow file store, and the artifacts the Docker MLflow server writes
 mlruns/
 deploy/mlartifacts/
+# Downloaded model weights (GGUF files etc.), far too big for git
+models/
 # Training outputs and model weight files (often several GB)
 outputs/
 *.gguf
+# Local Chroma database (atlas.stores.chroma_store)
+data/chroma/
+# TruLens record store (atlas eval dashboard)
+data/trulens.sqlite
+# Notes MCP server database (atlas mcp serve notes)
+data/notes.db
+# Audit logs of side-effect actions (Slack posts, emails, MCP calls)
+data/audit/
+# Email drafts (atlas-email MCP server)
+data/drafts/
+data/agent_checkpoints.db*
+deploy/helm/atlas/charts/
+deploy/helm/atlas/Chart.lock
+data/production_sample.jsonl
+data/feedback.jsonl
+data/canary.db

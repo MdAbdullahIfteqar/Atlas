@@ -1,0 +1,26 @@
+# LoRA on the fast model. Smoke run: atlas finetune lora --config configs/finetune/lora_base.yaml --set max_steps=20
+base_model: "${FT_BASE_MODEL:-meta-llama/Llama-3.2-3B-Instruct}"   # gated: needs HF_TOKEN
+output_dir: outputs/lora/base
+lora:
+  r: 16                          # adapter rank
+  alpha: 32                      # update scale = alpha / r
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj]   # attention projections
+  bias: none
+train:
+  epochs: 1
+  lr: 2.0e-4
+  batch_size: 4                  # per device
+  grad_accum: 4                  # effective batch 16
+  max_seq_len: 1024
+  warmup_ratio: 0.03
+  scheduler: cosine
+  bf16: true                     # falls back to fp32 without a bf16-capable GPU
+  gradient_checkpointing: true
+  eval_steps: 200
+  save_steps: 200
+  seed: 42
+data:
+  train_path: data/processed/sft_train.jsonl
+  val_path: data/processed/sft_val.jsonl
+max_steps: null                  # e.g. 20 for a smoke run

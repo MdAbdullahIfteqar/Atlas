@@ -1,0 +1,75 @@
+{{- if .Values.vllm.enabled }}
+# GPU tier: vLLM replicas (StatefulSet: stable names atlas-vllm-0, -1, ... for the gateway).
+# Each replica gets tensorParallelSize GPUs and runs on a GPU node.
+apiVersion: v1
+kind: Service
+metadata:
+  name: atlas-vllm
+  labels:
+    {{- include "atlas.labels" . | nindent 4 }}
+spec:
+  clusterIP: None           # headless: one DNS name per pod
+  selector:
+    {{- include "atlas.selector" (dict "name" "vllm") | nindent 4 }}
+  ports:
+    - name: http
+      port: 8000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: atlas-vllm
+  labels:
+    {{- include "atlas.labels" . | nindent 4 }}
+spec:
+  serviceName: atlas-vllm
+  replicas: {{ .Values.vllm.replicas }}
+  selector:
+    matchLabels:
+      {{- include "atlas.selector" (dict "name" "vllm") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "atlas.selector" (dict "name" "vllm") | nindent 8 }}
+    spec:
+      nodeSelector:
+        {{- toYaml .Values.vllm.nodeSelector | nindent 8 }}
+      containers:
+        - name: vllm
+          image: {{ .Values.vllm.image }}
+          args:
+            - --model
+            - {{ .Values.vllm.model | quote }}
+            - --tensor-parallel-size
+            - {{ .Values.vllm.tensorParallelSize | quote }}
+            {{- range .Values.vllm.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.secretName }}, key: HF_TOKEN, optional: true}
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 300
+            periodSeconds: 20
+          resources:
+            requests:
+              {{- toYaml .Values.vllm.resources.requests | nindent 14 }}
+              nvidia.com/gpu: {{ .Values.vllm.tensorParallelSize }}
+            limits:
+              {{- toYaml .Values.vllm.resources.limits | nindent 14 }}
+              nvidia.com/gpu: {{ .Values.vllm.tensorParallelSize }}
+          volumeMounts:
+            - {name: shm, mountPath: /dev/shm}   # tensor parallelism needs shared memory
+      volumes:
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 8Gi}
+{{- end }}

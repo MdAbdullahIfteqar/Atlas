@@ -1,0 +1,16 @@
+# Released prompt: never edit it. To change the wording, add v003_<name>.yaml instead.
+
+# V0 closed-book baseline: the model answers from its own knowledge, with no retrieved text.
+id: v002_closed_book
+version: 1.0.0
+description: Closed-book PubMedQA, short reasoning, then a fixed "Answer:" line.
+system: You are a careful biomedical research assistant. Answer from your own knowledge.
+# The fixed last line makes the answer easy to parse (atlas.eval.closed_book.extract_decision).
+# `|` keeps the line breaks; {question} is filled in by Prompt.render(question=...).
+template: |
+  Question: {question}
+
+  Reason briefly about the evidence in 2-3 sentences. Then, on the last line, write exactly one of:
+  Answer: yes
+  Answer: no
+  Answer: maybe

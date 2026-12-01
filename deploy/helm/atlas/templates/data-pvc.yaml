@@ -1,0 +1,19 @@
+{{- if .Values.data.persistence }}
+# Shared data for the API and the retrieval MCP server: chunks, BM25 index, checkpoints.
+# ReadWriteOnce is enough on kind (all pods on one storage node); use ReadWriteMany (NFS/EFS)
+# on a real cluster where API replicas sit on different nodes.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: atlas-data
+  labels:
+    {{- include "atlas.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- if .Values.data.storageClass }}
+  storageClassName: {{ .Values.data.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.data.size }}
+{{- end }}

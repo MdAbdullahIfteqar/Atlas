@@ -1,0 +1,39 @@
+{{- if .Values.monitoring.enabled }}
+{{- $root := . -}}
+# One ServiceMonitor per Atlas service with Prometheus metrics (scraped at /metrics).
+{{- range $name := .Values.monitoring.targets }}
+{{- if (index $root.Values.services $name).enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: atlas-{{ $name }}
+  labels:
+    {{- include "atlas.labels" $root | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "atlas.selector" (dict "name" $name) | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ $root.Values.monitoring.scrapeInterval }}
+  namespaceSelector:
+    matchNames: [{{ $root.Release.Namespace }}]
+  targetLabels: []
+{{- end }}
+{{- end }}
+{{- if .Values.monitoring.dashboard }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: atlas-grafana-dashboard
+  labels:
+    grafana_dashboard: "1"   # the Grafana sidecar loads ConfigMaps with this label
+    {{- include "atlas.labels" . | nindent 4 }}
+data:
+  atlas-dashboard.json: |-
+    {{- .Files.Get "dashboards/atlas-dashboard.json" | nindent 4 }}
+{{- end }}
+{{- end }}

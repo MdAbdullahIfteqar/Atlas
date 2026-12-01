@@ -1,0 +1,54 @@
+{{- if .Values.ollama.enabled }}
+# CPU tier: Ollama, the gateway's fallback (and the only model server on kind).
+# The model is pulled by a postStart hook the first time the pod starts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atlas-ollama
+  labels:
+    {{- include "atlas.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "atlas.selector" (dict "name" "ollama") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "atlas.selector" (dict "name" "ollama") | nindent 8 }}
+    spec:
+      containers:
+        - name: ollama
+          image: {{ .Values.ollama.image }}
+          ports:
+            - name: http
+              containerPort: 11434
+          lifecycle:
+            postStart:
+              exec:
+                command: ["sh", "-c", "sleep 5 && ollama pull {{ .Values.ollama.model }}"]
+          readinessProbe:
+            exec: {command: ["sh", "-c", "ollama list | grep -q '{{ .Values.ollama.model }}'"]}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 60
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.ollama.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: atlas-ollama
+  labels:
+    {{- include "atlas.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "atlas.selector" (dict "name" "ollama") | nindent 4 }}
+  ports:
+    - name: http
+      port: 11434
+      targetPort: http
+{{- end }}

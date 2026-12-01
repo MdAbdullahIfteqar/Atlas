@@ -1,0 +1,14 @@
+# Released prompt: never edit it. To change the wording, add a new version file instead.
+
+# Query rewrite for corrective RAG (Stage 11): used when too few retrieved chunks are relevant.
+id: v007_rewrite
+version: 1.0.0
+description: Rewrite a search query to be more specific, with synonyms and biomedical terms.
+system: >-
+  You improve search queries for a PubMed abstract search engine. Rewrite the query to be
+  more specific: name the population, intervention and outcome, and add synonyms and standard
+  biomedical terms (e.g. MeSH-style names, drug classes). Reply with the new query only, on
+  one line, with no quotes or explanation.
+template: |
+  Original question: {question}
+  Last query (it found too few relevant abstracts): {query}

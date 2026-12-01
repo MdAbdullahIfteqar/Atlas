@@ -1,0 +1,25 @@
+# V1: the base model + RAG (retrieval settings taken from configs/default.yaml).
+# Run: make eval VARIANT=v1 (LIMIT=200 for the Stage 5 reproducibility check)
+variant: V1
+experiment_name: variants
+llm:
+  backend: ollama
+  model: "${OLLAMA_MODEL:-llama3.2:3b}"
+  base_url: "${OLLAMA_URL:-http://localhost:11434}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v003_rag             # answer from the context only, cite chunk ids
+rag:
+  enabled: true
+retrieval:
+  from: configs/default.yaml    # use that config's retrieval block (store, mode, rerank, k)
+eval:
+  suites: [accuracy, ragas, deepeval, trulens]
+  seeds: [0, 1, 2]
+  limit: null
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

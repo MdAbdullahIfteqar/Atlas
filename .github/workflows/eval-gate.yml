@@ -1,0 +1,58 @@
+# Eval regression gate (Stage 13): on every PR that touches code, prompts or configs, run the
+# fast eval subset + agent suite + guardrail suite, compare with the release baseline, post the
+# table as a PR comment, and fail the check on any regression.
+#
+# Runner: a self-hosted GPU runner labelled "gpu" (vLLM/Ollama + Milvus available) when the
+# repository has one (repository variable HAS_GPU_RUNNER=true); otherwise GitHub's ubuntu runner
+# with the CPU-friendly config: Ollama + llama3.2:3b in a service container and a FAISS store.
+name: Eval gate
+
+on:
+  pull_request:
+    paths: ["atlas/**", "prompts/**", "configs/**"]
+
+permissions:
+  contents: read
+  pull-requests: write          # post the gate table as a comment
+
+jobs:
+  gate:
+    runs-on: ${{ vars.HAS_GPU_RUNNER == 'true' && fromJSON('["self-hosted", "gpu"]') || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    services:
+      ollama:
+        image: ollama/ollama:0.12.6
+        ports: ["11434:11434"]
+    env:
+      OLLAMA_URL: http://localhost:11434
+      DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+      MLFLOW_TRACKING_URI: file:./mlruns
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --extra hf
+      - name: Pull the small model (CPU runner)
+        if: vars.HAS_GPU_RUNNER != 'true'
+        run: |
+          curl -s http://localhost:11434/api/pull -d '{"name": "llama3.2:3b"}'
+      - name: Run the gate
+        id: gate
+        # CPU runners use the FAISS store (no Milvus service); GPU runners use the default config.
+        run: |
+          CONFIG=configs/default.yaml
+          if [ "${{ vars.HAS_GPU_RUNNER }}" != "true" ]; then CONFIG=configs/ci/gate_cpu.yaml; fi
+          set +e
+          uv run atlas eval gate --config "$CONFIG"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Post the report on the PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment "${{ github.event.pull_request.number }}" --body-file eval/reports/ci_gate.md --edit-last || gh pr comment "${{ github.event.pull_request.number }}" --body-file eval/reports/ci_gate.md
+      - name: Fail on regression
+        if: steps.gate.outputs.code != '0'
+        run: exit 1

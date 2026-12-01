@@ -1,0 +1,14 @@
+# The main model, loaded in-process with Hugging Face Transformers (needs `uv sync --extra hf`).
+# Llama models are gated: accept the licence on the model page and set HF_TOKEN in .env.
+# Run: make run CONFIG=configs/transformers.yaml
+experiment_name: transformers
+llm:
+  backend: transformers
+  model: "${HF_MODEL:-meta-llama/Llama-3.1-8B-Instruct}"
+  temperature: 0.0
+  max_tokens: 512
+  extra:
+    device: auto        # GPU if available, else CPU
+    dtype: auto         # bf16 on GPU, float32 on CPU
+    # adapter_path: outputs/lora/pubmed   # Stage 6: a LoRA adapter on top of the base model
+prompt_id: v001_baseline

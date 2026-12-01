@@ -1,0 +1,32 @@
+# MCP servers Atlas connects to at startup. Their tools join the tool registry as
+# "<server>__<tool>". Any third-party MCP server can be added the same way.
+#   transport: stdio -> command + args (+ env: the ONLY variables that server process gets)
+#   transport: http  -> url (streamable HTTP)
+# side_effect_tools: tools that go through the approval gate before running.
+servers:
+  - name: atlas-retrieval
+    transport: stdio
+    command: uv
+    args: [run, --no-sync, atlas, mcp, serve, retrieval]   # --no-sync: never re-install at startup
+    enabled: true
+    side_effect_tools: []
+  - name: atlas-notes
+    transport: stdio
+    command: uv
+    args: [run, --no-sync, atlas, mcp, serve, notes]   # --no-sync: never re-install at startup
+    enabled: true
+    side_effect_tools: [save_note]
+  - name: atlas-slack
+    transport: stdio
+    command: uv
+    args: [run, --no-sync, atlas, mcp, serve, slack]   # --no-sync: never re-install at startup
+    env_from: [SLACK_BOT_TOKEN]          # passed through from Atlas's environment
+    enabled: true
+    side_effect_tools: [post_message]
+  - name: atlas-email
+    transport: stdio
+    command: uv
+    args: [run, --no-sync, atlas, mcp, serve, email]   # --no-sync: never re-install at startup
+    env_from: [EMAIL_USER, EMAIL_APP_PASSWORD]
+    enabled: false                       # enable once the email config is filled in
+    side_effect_tools: [send_draft]

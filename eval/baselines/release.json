@@ -1,0 +1,5 @@
+{
+  "metrics": {},
+  "note": "No release baseline yet: run `uv run atlas eval baseline --write --release vX.Y` on main after a release. Until then the gate reports every metric as missing (a failure).",
+  "release": null
+}

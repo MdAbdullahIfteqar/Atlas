@@ -31,6 +31,9 @@ class LLMConfig(BaseModel):
     backend: str  # required: "fake", "ollama", "vllm", ...
     model: str  # required: the model name the backend knows, e.g. "qwen3:4b"
     base_url: str | None = None  # server URL; None lets the backend use its default
+    adapter: str | None = None  # LoRA adapter: a folder or "models:/atlas-lora@champion"
+    quant: dict[str, Any] | None = None  # load the base model in 4-bit, e.g. {type: nf4}
+    adapter_name: str | None = None  # a LoRA served by vLLM, picked by name per request
     temperature: float = 0.0  # 0.0 = deterministic, best for repeatable experiments
     max_tokens: int = 512  # cap on the response length
     extra: dict[str, Any] = {}  # backend-specific options (pydantic copies it per instance)
@@ -40,10 +43,21 @@ class AtlasConfig(BaseModel):
     """One experiment: model, prompt, seed and optional retrieval settings."""
 
     experiment_name: str  # required: groups runs in MLflow
+    variant: str | None = None  # evaluation variant name (V0, V1, ...); tags MLflow runs
     llm: LLMConfig  # nested model, validated recursively
     prompt_id: str  # required: prompt version in prompts/, e.g. "v001_baseline"
     seed: int = 42  # random seed, for reproducible runs
     retrieval: dict[str, Any] | None = None  # RAG settings; None = no retrieval (until Stage 3)
+    rag: dict[str, Any] = {}  # RAG pipeline options, e.g. {"framework": "llamaindex"}
+    eval: dict[str, Any] = {}  # evaluation options, e.g. {"judge": {backend, model, base_url}}
+    guardrails: dict[str, Any] = {}  # {"input": {...}, "output": {...}} checks (Stage 9)
+    # A/B of two prompt versions in the API: {"id", "a", "b", "split"} (Stage 13).
+    prompt_ab: dict[str, Any] = {}
+    agent: dict[str, Any] = {}
+    # Harness (Stage 13): {"latency_budget_s": 30, "fallback": [<llm config>, ...]}.
+    harness: dict[
+        str, Any
+    ] = {}  # LangGraph agent settings, e.g. {"grade_threshold": 0.0} (Stage 11)
     extra: dict[str, Any] = {}  # anything else an experiment needs
 
 
@@ -99,13 +113,36 @@ def apply_overrides(data: dict[str, Any], overrides: list[str]) -> dict[str, Any
     return data
 
 
-def load_config(path: str | Path, overrides: list[str] | None = None) -> AtlasConfig:
-    """Load a YAML config, interpolate env vars, apply overrides, and validate it."""
-    # safe_load builds plain Python types only (never runs code from the file).
-    # An empty file gives None, so fall back to {}.
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+def deep_merge(base: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
+    """Merge child into base: nested dicts merge key by key, anything else in child wins."""
+    out = dict(base)
+    for key, value in child.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def read_yaml(path: str | Path) -> dict[str, Any]:
+    """Read a YAML mapping; `extends: other.yaml` (relative to this file) is merged in first.
+
+    The parent is read the same way, so chains of extends work; the child's keys win.
+    """
+    path = Path(path)
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise ValueError(f"{path}: top level must be a mapping")
+    parent = data.pop("extends", None)
+    if parent:
+        data = deep_merge(read_yaml(path.parent / parent), data)
+    return data
+
+
+def load_config(path: str | Path, overrides: list[str] | None = None) -> AtlasConfig:
+    """Load a YAML config, interpolate env vars, apply overrides, and validate it."""
+    # step 1: safe_load (plain Python types only, never runs code), plus `extends:` parents.
+    data = read_yaml(path)
 
     data = interpolate_env(data)  # step 2: ${VAR}
     data = apply_overrides(data, overrides or [])  # step 3: key=value overrides

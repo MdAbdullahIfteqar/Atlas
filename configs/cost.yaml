@@ -1,0 +1,6 @@
+# Cost model for `atlas report load` (cost per 1,000 queries). Edit to match your cluster.
+# kind on a laptop costs nothing; these defaults are typical cloud on-demand prices.
+gpu_nodes: 2
+gpu_hourly_usd: 2.0        # one GPU node (e.g. 1x L4 / A10G class), per hour
+cpu_nodes: 3
+node_hourly_usd: 0.2       # one general-purpose CPU node, per hour

@@ -1,0 +1,27 @@
+# V2-q4 (ollama): the merged LoRA model as a Q4_K_M GGUF, closed-book. Scores what quantizing
+# the fine-tuned model for local use costs, with the same harness and prompt as V2.
+# First: atlas serve ollama-create --gguf outputs/merged/atlas-lora/atlas-lora-q4_k_m.gguf
+# Run: make eval VARIANT=v2_ollama
+variant: V2-q4
+experiment_name: variants
+llm:
+  backend: ollama
+  model: atlas-lora                      # created by `atlas serve ollama-create`
+  base_url: "${OLLAMA_URL:-http://localhost:11434}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v002_closed_book
+rag:
+  enabled: false
+eval:
+  suites: [accuracy, deepeval, ragas]
+  deepeval_metrics: [answer_relevancy, reasoning_rubric]
+  ragas_metrics: [answer_relevancy]
+  seeds: [0, 1, 2]
+  limit: null
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2

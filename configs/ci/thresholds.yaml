@@ -1,0 +1,9 @@
+# Eval gate (Stage 13): the largest drop from the release baseline each metric may have.
+# A metric whose drop is bigger fails the gate; a metric missing from the current run fails too.
+# direction: higher (default) = bigger is better; lower = smaller is better (e.g. hallucination).
+metrics:
+  accuracy/accuracy:          {max_drop: 0.02}
+  ragas/faithfulness:         {max_drop: 0.03}
+  deepeval/reasoning_rubric:  {max_drop: 0.05}
+  agent/task_success_rate:    {max_drop: 0.05}
+  guardrails/recall:          {max_drop: 0.0}     # never block fewer attacks than the release

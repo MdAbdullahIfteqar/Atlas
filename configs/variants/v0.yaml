@@ -1,0 +1,23 @@
+# V0: the base model, closed-book (no retrieval). Every later variant is compared with this.
+# Run: make eval VARIANT=v0 (LIMIT=50 for a quick run)
+variant: V0
+experiment_name: variants
+llm:
+  backend: ollama
+  model: "${OLLAMA_MODEL:-llama3.2:3b}"
+  base_url: "${OLLAMA_URL:-http://localhost:11434}"
+  temperature: 0.0
+  max_tokens: 512
+prompt_id: v002_closed_book     # short reasoning, then "Answer: yes|no|maybe"
+rag:
+  enabled: false                # closed-book: the question only
+eval:
+  suites: [accuracy, ragas, deepeval, trulens]   # ragas/trulens skip context metrics here
+  seeds: [0, 1, 2]
+  limit: null                   # null = all 1,000 frozen questions
+  judge:
+    backend: ollama
+    model: "${JUDGE_MODEL:-llama3.2:3b}"
+    base_url: "${OLLAMA_URL:-http://localhost:11434}"
+    max_tokens: 1024
+  embed_model: sentence-transformers/all-MiniLM-L6-v2
