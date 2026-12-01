@@ -4,3 +4,12 @@ description: Atlas biomedical RAG + agent - API, model services, MCP servers and
 type: application
 version: 0.1.0          # the chart's own version
 appVersion: "1.2.0"     # the Atlas release it deploys
+
+# The official Milvus chart as a dependency (fetched by `helm dependency update`, which
+# `make helm-install` runs). Standalone on kind, cluster mode in values-prod.yaml. Its service
+# is atlas-milvus:19530 (release name "atlas" + chart name), which MILVUS_URI points at.
+dependencies:
+  - name: milvus
+    version: "^4.2.0"
+    repository: https://zilliztech.github.io/milvus-helm/
+    condition: milvus.enabled

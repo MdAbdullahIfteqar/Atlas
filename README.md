@@ -2340,6 +2340,42 @@ Compose and Kubernetes, and measures load, failure and cost.
 - **Test:** `uv run pytest tests/services/test_gateway.py`
 - **Expected:** `5 passed`
 
+### Distributed vector store
+
+- **Chosen option: Milvus**, Stage 4's production choice. Its official Helm chart is a
+  dependency of the Atlas chart (`deploy/helm/atlas/Chart.yaml`, fetched by
+  `helm dependency update`, which `make helm-install` runs).
+  - **values.yaml (kind):** standalone mode, with one etcd, one MinIO and the woodpecker queue,
+    so there is no Pulsar.
+  - **values-prod.yaml:** cluster mode with 3 query nodes, 2 data nodes, 2 index nodes, a 3-node
+    etcd and distributed MinIO. Losing a query node loses no data, and search keeps going on the
+    replicas.
+  - The service is `atlas-milvus:19530` (`MILVUS_URI`).
+- **Store clients:**
+  - `MilvusStore(uri=..., read_uri=...)` and `PgVectorStore(dsn=..., read_dsn=...)` (or
+    `PGVECTOR_READ_DSN`) send searches and counts to the read endpoint and writes to the primary,
+    for example a Postgres read replica.
+  - Every call retries transient errors (connection, timeout, "unavailable") 3 times with
+    exponential backoff ([atlas/stores/retry.py](atlas/stores/retry.py)). A bad query fails at once.
+- **Migration** ([scripts/migrate_index.py](scripts/migrate_index.py)):
+  - It reads the vectors back from the saved FAISS flat index (no re-embedding) and upserts them
+    in batches of 128.
+  - It saves progress after each batch to `data/processed/migrate_<store>_<chunker>.json`.
+    Rerun the same command after a crash; `--restart` starts over.
+  - It then spot-checks 20 test questions against the exact FAISS index and exits 1 if
+    recall@5 < 0.95.
+
+  ```powershell
+  uv run python scripts/migrate_index.py --uri http://localhost:19530 --collection atlas_chunks_migrated
+  ```
+
+  Local run: 38,172 chunks in about 29 s, `spot check: recall@5 = 0.980 over 20 queries`. A rerun
+  resumes with nothing left to send.
+- **Test (unit):** `uv run pytest tests/stores/test_store_resilience.py`
+- **Expected:** `3 passed, 1 deselected`. The integration spot check runs with `-m integration`
+  against a running Milvus.
+
+
 
 
 

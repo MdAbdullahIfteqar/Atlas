@@ -145,3 +145,21 @@ ollama:
   resources:
     requests: {cpu: "1", memory: 4Gi}
     limits: {cpu: "4", memory: 8Gi}
+
+# Milvus (Stage 4's choice) via its official chart: standalone mode (one etcd, one MinIO)
+# for kind. values-prod.yaml switches to cluster mode (separate query/data/index nodes).
+milvus:
+  enabled: true
+  cluster:
+    enabled: false
+  standalone:
+    messageQueue: woodpecker   # no Pulsar/Kafka needed for a single node
+    persistence:
+      persistentVolumeClaim:
+        size: 10Gi
+  etcd:
+    replicaCount: 1
+  minio:
+    mode: standalone
+  pulsarv3:
+    enabled: false

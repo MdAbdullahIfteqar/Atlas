@@ -44,3 +44,5 @@ data/audit/
 # Email drafts (atlas-email MCP server)
 data/drafts/
 data/agent_checkpoints.db*
+deploy/helm/atlas/charts/
+deploy/helm/atlas/Chart.lock

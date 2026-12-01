@@ -7,6 +7,8 @@ with an HNSW index using cosine distance. Search orders by `embedding <=> query`
 distance); score = 1 - distance, the same scale as the other stores. `where` becomes
 `metadata->>'key' = value` conditions, so filtering happens inside the database.
 Start the database with `make up` (service "pgvector" on port 5433).
+Stage 12: `read_dsn` (or PGVECTOR_READ_DSN) sends searches and counts to a read replica; writes
+go to `dsn`, the primary. Queries retry transient errors 3 times (atlas.stores.retry).
 """
 
 # Read type hints lazily, as in the other atlas modules.
@@ -21,6 +23,7 @@ from typing import Any
 import numpy as np
 
 from atlas.stores.base import Hit, VectorStore, as_chunk_dict
+from atlas.stores.retry import call_with_retry
 
 DEFAULT_DSN = "postgresql://atlas:atlas@localhost:5433/atlas"
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # safe SQL identifier (table / metadata key)
@@ -36,16 +39,28 @@ def _ident(name: str) -> str:
 class PgVectorStore(VectorStore):
     """VectorStore backed by a PostgreSQL table with a pgvector column."""
 
-    def __init__(self, dsn: str | None = None, table: str = "chunks", dim: int = 384) -> None:
+    def __init__(
+        self,
+        dsn: str | None = None,
+        table: str = "chunks",
+        dim: int = 384,
+        read_dsn: str | None = None,
+    ) -> None:
         import psycopg  # lazy import
         from pgvector.psycopg import register_vector
 
         self.dsn = dsn or os.environ.get("PGVECTOR_DSN", DEFAULT_DSN)
+        self.read_dsn = read_dsn or os.environ.get("PGVECTOR_READ_DSN") or self.dsn
         self.table, self.dim = _ident(table), dim
         # autocommit: every statement is committed at once (no transactions to manage).
-        self._conn = psycopg.connect(self.dsn, autocommit=True)
+        self._conn = call_with_retry(psycopg.connect, self.dsn, autocommit=True)  # primary
         self._conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         register_vector(self._conn)  # lets psycopg send/receive numpy arrays as `vector`
+        if self.read_dsn == self.dsn:
+            self._read = self._conn
+        else:  # the replica: the extension exists there already (replicated from the primary)
+            self._read = call_with_retry(psycopg.connect, self.read_dsn, autocommit=True)
+            register_vector(self._read)
         self._create()
 
     def _create(self) -> None:
@@ -88,7 +103,8 @@ class PgVectorStore(VectorStore):
             params.append(str(value).lower() if isinstance(value, bool) else str(value))
         clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         query = np.asarray(query_vec, dtype=np.float32)
-        rows = self._conn.execute(
+        rows = call_with_retry(
+            self._read.execute,
             f"SELECT chunk_id, doc_id, text, metadata, 1 - (embedding <=> %s) AS score "
             f"FROM {self.table} {clause} ORDER BY embedding <=> %s LIMIT %s",
             [query, *params, query, k],
@@ -99,7 +115,9 @@ class PgVectorStore(VectorStore):
 
     def count(self) -> int:
         """Number of stored chunks."""
-        return self._conn.execute(f"SELECT count(*) FROM {self.table}").fetchone()[0]
+        return call_with_retry(self._read.execute, f"SELECT count(*) FROM {self.table}").fetchone()[
+            0
+        ]
 
     def reset(self) -> None:
         """Delete every row (the table and index stay)."""

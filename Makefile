@@ -70,6 +70,7 @@ kind-up: ## Create the 3-node kind cluster, load images, install ingress-nginx, 
 	bash scripts/kind_up.sh
 
 helm-install: ## Install or upgrade the Atlas chart (HELM_VALUES to add values-prod.yaml)
+	helm dependency update deploy/helm/atlas
 	helm upgrade --install atlas deploy/helm/atlas $(HELM_VALUES) --wait --timeout 15m
 
 helm-test: ## Run the chart's test pod (/readyz + one /v1/ask)

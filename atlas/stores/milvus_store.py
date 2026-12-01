@@ -8,6 +8,8 @@ with an HNSW index on COSINE similarity. With COSINE, Milvus returns the similar
 "distance" (higher = closer), which is our score. `where` becomes a filter expression on the JSON
 field, e.g. metadata["year"] == 2014, evaluated inside Milvus.
 Server: `docker compose -f deploy/docker-compose.yml --profile milvus up -d`.
+Stage 12: `read_uri` sends searches and counts to a separate endpoint (e.g. a read-only proxy),
+writes go to `uri`; every call retries transient errors 3 times (atlas.stores.retry).
 Milvus Lite has no Windows build; on Windows use the server.
 """
 
@@ -22,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from atlas.stores.base import Hit, VectorStore, as_chunk_dict
+from atlas.stores.retry import call_with_retry
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # valid Milvus collection names and JSON keys
 
@@ -42,18 +45,36 @@ class MilvusStore(VectorStore):
         collection: str = "atlas_chunks",
         dim: int = 384,
         index: str = "HNSW",
+        read_uri: str | None = None,
+        client: Any = None,
+        read_client: Any = None,
     ) -> None:
-        from pymilvus import MilvusClient  # lazy: CLAUDE.md rule for heavy libraries
-
         self.uri, self.name, self.dim, self.index = uri, _check(collection), dim, index
-        self._client = MilvusClient(uri=uri)  # a URL -> server; a file path -> Milvus Lite
+        if client is None:
+            from pymilvus import MilvusClient  # lazy: CLAUDE.md rule for heavy libraries
+
+            client = MilvusClient(uri=uri)  # a URL -> server; a file path -> Milvus Lite
+        self._client = client  # writes (and schema)
+        if read_client is None and read_uri and read_uri != uri:
+            from pymilvus import MilvusClient
+
+            read_client = MilvusClient(uri=read_uri)
+        self._read = read_client or client  # searches and counts
         self._create()
+
+    def _w(self, method: str, *args: Any, **kwargs: Any) -> Any:
+        """A write-client call with retries."""
+        return call_with_retry(getattr(self._client, method), *args, **kwargs)
+
+    def _r(self, method: str, *args: Any, **kwargs: Any) -> Any:
+        """A read-client call with retries."""
+        return call_with_retry(getattr(self._read, method), *args, **kwargs)
 
     def _create(self) -> None:
         """Create the collection with its schema and vector index, unless it exists."""
         from pymilvus import DataType, MilvusClient
 
-        if self._client.has_collection(self.name):
+        if self._w("has_collection", self.name):
             return
         schema = MilvusClient.create_schema(auto_id=False, enable_dynamic_field=False)
         schema.add_field("chunk_id", DataType.VARCHAR, is_primary=True, max_length=512)
@@ -82,7 +103,7 @@ class MilvusStore(VectorStore):
             for c, vec in zip((as_chunk_dict(x) for x in chunks), vecs, strict=True)
         ]
         for i in range(0, len(rows), 1000):  # keep each request a reasonable size
-            self._client.upsert(self.name, data=rows[i : i + 1000])
+            self._w("upsert", self.name, data=rows[i : i + 1000])
 
     @staticmethod
     def _expr(where: dict[str, Any] | None) -> str:
@@ -94,7 +115,8 @@ class MilvusStore(VectorStore):
         self, query_vec: np.ndarray, k: int = 5, where: dict[str, Any] | None = None
     ) -> list[Hit]:
         """Nearest chunks by cosine similarity, filtered inside Milvus when `where` is given."""
-        res = self._client.search(
+        res = self._r(
+            "search",
             self.name,
             data=[np.asarray(query_vec, dtype=np.float32).tolist()],
             limit=k,
@@ -114,7 +136,7 @@ class MilvusStore(VectorStore):
 
     def count(self) -> int:
         """Number of stored chunks."""
-        rows = self._client.query(self.name, filter="", output_fields=["count(*)"])
+        rows = self._r("query", self.name, filter="", output_fields=["count(*)"])
         return int(rows[0]["count(*)"])
 
     def reset(self) -> None:
