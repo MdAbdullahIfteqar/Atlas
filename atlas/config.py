@@ -51,6 +51,8 @@ class AtlasConfig(BaseModel):
     rag: dict[str, Any] = {}  # RAG pipeline options, e.g. {"framework": "llamaindex"}
     eval: dict[str, Any] = {}  # evaluation options, e.g. {"judge": {backend, model, base_url}}
     guardrails: dict[str, Any] = {}  # {"input": {...}, "output": {...}} checks (Stage 9)
+    # A/B of two prompt versions in the API: {"id", "a", "b", "split"} (Stage 13).
+    prompt_ab: dict[str, Any] = {}
     agent: dict[str, Any] = {}  # LangGraph agent settings, e.g. {"grade_threshold": 0.0} (Stage 11)
     extra: dict[str, Any] = {}  # anything else an experiment needs
 

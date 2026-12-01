@@ -32,7 +32,7 @@ def test_hash_is_stable_and_tracks_content(tmp_path: Path, monkeypatch: pytest.M
     """The same file always gives the same hash; editing the template changes it."""
     # Work on a copy in pytest's per-test temp folder, so the real prompt file is never touched.
     copy = tmp_path / "v001_baseline.yaml"
-    shutil.copy(REPO_PROMPTS / "v001_baseline.yaml", copy)
+    shutil.copy(REPO_PROMPTS / "v001_baseline" / "1.0.0.yaml", copy)  # copied flat: compat
     # Point the registry at tmp_path for this test only (monkeypatch restores it afterwards).
     monkeypatch.setattr(prompts, "PROMPTS_DIR", tmp_path)
 

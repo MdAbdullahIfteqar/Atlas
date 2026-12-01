@@ -851,6 +851,16 @@ def eval_gate(
     )
     code, text = run_gate(metrics, baseline, thresholds)
     typer.echo(text)
+    if now is None:  # a measured run: log it with tag gate=passed|failed (prompt release reads it)
+        import mlflow
+
+        from atlas.tracking import log_metrics, start_run
+
+        cfg = _load_or_exit(config, None)
+        with start_run(cfg, run_name="ci-gate") as run:
+            mlflow.set_tags({"gate": "passed" if code == 0 else "failed", "stage": "13"})
+            log_metrics(metrics)
+        typer.echo(f"gate run: {run.info.run_id} (use it with `atlas prompts release`)")
     raise typer.Exit(code=code)
 
 
@@ -1175,6 +1185,79 @@ def report_load(
         )
         raise typer.Exit(code=1)
     typer.echo(out.read_text(encoding="utf-8"))
+
+
+# `atlas prompts ...`: the prompt lifecycle (Stage 13): draft -> eval gate -> released.
+prompts_app = typer.Typer(help="Prompt versions: list, bump, diff, release.", no_args_is_help=True)
+app.add_typer(prompts_app, name="prompts")
+
+
+@prompts_app.command("list")
+def prompts_list() -> None:
+    """Every prompt id with its versions and their status."""
+    from atlas.prompts import _load_versions, _vkey
+
+    for pid, versions in sorted(_load_versions().items()):
+        parts = [f"{v} ({versions[v][0].status})" for v in sorted(versions, key=_vkey)]
+        typer.echo(f"{pid}: {', '.join(parts)}")
+
+
+@prompts_app.command("bump")
+def prompts_bump(
+    prompt_id: Annotated[str, typer.Argument(help="Prompt id, e.g. v003_rag.")],
+    part: Annotated[str, typer.Option(help="major, minor or patch.")] = "minor",
+) -> None:
+    """Copy the newest version to the next version, as a draft."""
+    from atlas.prompts import bump
+
+    typer.echo(f"created {bump(prompt_id, part)} (status: draft)")
+
+
+@prompts_app.command("diff")
+def prompts_diff(
+    a: Annotated[str, typer.Argument(help="<id>@<version>")],
+    b: Annotated[str, typer.Argument(help="<id>@<version>")],
+) -> None:
+    """Unified diff between two versions."""
+    from atlas.prompts import diff
+
+    typer.echo(diff(a, b) or "(identical)")
+
+
+@prompts_app.command("release")
+def prompts_release(
+    ref: Annotated[str, typer.Argument(help="<id>@<version> to release.")],
+    run: Annotated[str, typer.Option(help="MLflow run id that passed the eval gate.")],
+) -> None:
+    """Mark a version released (only if the run has tag gate=passed) and link the eval."""
+    from atlas.prompts import release
+
+    try:
+        path = release(ref, run)
+    except PermissionError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"released {ref} ({path})")
+
+
+@ls_app.command("prompt-experiment")
+def ls_prompt_experiment(
+    prompt_id: Annotated[str, typer.Option("--id", help="Prompt id.")],
+    a: Annotated[str, typer.Option(help="Version A.")],
+    b: Annotated[str, typer.Option(help="Version B.")],
+    config: Annotated[Path, typer.Option(exists=True, help="Base config.")] = Path(
+        "configs/default.yaml"
+    ),
+    dataset: Annotated[str, typer.Option(help="LangSmith dataset.")] = "atlas-pubmedqa-test",
+) -> None:
+    """Run two prompt versions on the LangSmith dataset and print their scores side by side."""
+    from atlas.observability.langsmith import run_experiment
+
+    base = _load_or_exit(config, None)
+    for version in (a, b):
+        ref = f"{prompt_id}@{version}"
+        result = run_experiment(base.model_copy(update={"prompt_id": ref}), dataset, ref)
+        typer.echo(f"{ref}: {result}")
 
 
 # Lets `python -m atlas.cli run ...` work too.

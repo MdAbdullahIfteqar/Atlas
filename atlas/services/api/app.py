@@ -45,6 +45,9 @@ class ApiDeps:
     checks: dict[str, Callable[[], bool]] = field(default_factory=dict)  # readiness checks
     enqueue: Callable[[list[dict[str, Any]]], int] | None = None  # ingestion queue (Redis)
     cache: Any = None  # SemanticCache for /v1/ask (Redis); None = off
+    # Prompt A/B (Stage 13): prompt_ab = {id, a, b, split}; ask_with_prompt(question, "id@ver").
+    prompt_ab: dict[str, Any] | None = None
+    ask_with_prompt: Callable[[str, str], dict[str, Any]] | None = None
 
 
 class AskRequest(BaseModel):
@@ -122,6 +125,12 @@ def deps_from_env() -> ApiDeps:
     agent = build_deps(cfg, gate=InterruptGate())
     agent.retriever = retriever
     rag = build_rag(cfg, retriever=retriever, llm=agent.llm)
+    ab_rags: dict[str, Any] = {}
+    if cfg.prompt_ab:  # one pipeline per prompt version; each is traced with its prompt_id
+        for version in (cfg.prompt_ab["a"], cfg.prompt_ab["b"]):
+            ref = f"{cfg.prompt_ab['id']}@{version}"
+            ab_cfg = cfg.model_copy(update={"prompt_id": ref})
+            ab_rags[ref] = build_rag(ab_cfg, retriever=retriever, llm=agent.llm)
 
     def stream(question: str) -> Iterator[str]:
         from atlas.agents.nodes.answer import format_context
@@ -174,6 +183,8 @@ def deps_from_env() -> ApiDeps:
         checks=checks,
         enqueue=enqueue,
         cache=cache,
+        prompt_ab=cfg.prompt_ab or None,
+        ask_with_prompt=(lambda q, ref: _answer_dict(ab_rags[ref](q))) if ab_rags else None,
     )
 
 
@@ -221,6 +232,7 @@ def create_app(deps: ApiDeps | None = None) -> Any:
         return result.redacted_text or question, None
 
     cache_lookups = metrics.counter("atlas_cache_lookups_total", "Semantic cache.", ["result"])
+    prompt_ab = metrics.counter("atlas_prompt_ab_total", "Prompt A/B assignments.", ["prompt"])
 
     @app.post("/v1/ask")
     def ask(req: AskRequest, response: Response) -> dict[str, Any]:
@@ -235,7 +247,16 @@ def create_app(deps: ApiDeps | None = None) -> Any:
             response.headers["x-atlas-cache"] = "hit" if hit else "miss"
             if hit:
                 return {**hit, "request_id": request_id}
-        answer = dict(state["deps"].ask(question))
+        deps = state["deps"]
+        if deps.prompt_ab and deps.ask_with_prompt is not None:
+            from atlas.prompts import ab_choice
+
+            ref = ab_choice(deps.prompt_ab, request_id)  # same id -> same version, every time
+            prompt_ab.labels(ref).inc()
+            answer = dict(deps.ask_with_prompt(question, ref))
+            answer["prompt_version"] = ref
+        else:
+            answer = dict(deps.ask(question))
         if cache is not None:  # only verified, informative answers are stored (see store())
             cache.store(question, answer, verified=not answer.get("refused"))
         for kind in ("prompt_tokens", "completion_tokens"):

@@ -99,7 +99,7 @@ skipped by default. Select them with `-m`:
 - **What it does:** keeps prompts in versioned YAML files under `prompts/`. Each loaded prompt
   carries a content hash (the first 12 hex characters of the SHA-256 of system + template), so
   every result can be traced to the exact wording that produced it.
-- **File format** ([prompts/v001_baseline.yaml](prompts/v001_baseline.yaml)):
+- **File format** ([prompts/v001_baseline/1.0.0.yaml](prompts/v001_baseline/1.0.0.yaml)):
 
   ```yaml
   id: v001_baseline        # unique across all files; same as the file name
@@ -623,7 +623,7 @@ skipped by default. Select them with `-m`:
 
 ### RAG prompt v003
 
-- **What it does:** [prompts/v003_rag.yaml](prompts/v003_rag.yaml) is the default prompt of
+- **What it does:** [prompts/v003_rag/1.0.0.yaml](prompts/v003_rag/1.0.0.yaml) is the default prompt of
   `build_rag_chain`. Its rules:
   - Use ONLY the provided context; if it doesn't answer the question, say "not enough
     information" and answer maybe.
@@ -2544,4 +2544,37 @@ it has, the loops that check its work, and the gates that stop regressions befor
     failure and writes `eval/reports/ci_gate.md`.
 - **Test:** `uv run pytest tests/eval/test_gate.py`
 - **Expected:** `4 passed`
+
+### Prompt lifecycle
+
+- **Layout:** one folder per prompt, one file per version: `prompts/v003_rag/1.0.0.yaml`.
+  - Every existing prompt moved there with `git mv`.
+  - Old flat files (`prompts/<id>.yaml`) still load, and count as released.
+  - Each version has `status: draft | released | deprecated`, and
+    `evals: [{run_id, variant, metrics_summary}]`, the eval runs it was released on.
+- **Resolution:** `load_prompt("v003_rag")` is the latest released version, so a draft never
+  leaks into an experiment. `load_prompt("v003_rag@1.0.0")` pins one exactly, and works anywhere
+  a `prompt_id` does.
+- **Draft → gate → release:**
+
+  ```powershell
+  uv run atlas prompts bump v003_rag --part minor             # copies the newest -> 1.1.0, status: draft
+  uv run atlas prompts diff v003_rag@1.0.0 v003_rag@1.1.0     # unified diff
+  uv run atlas eval gate --config <config using v003_rag@1.1.0>   # logs an MLflow run tagged gate=passed|failed
+  uv run atlas prompts release v003_rag@1.1.0 --run <that run id>  # refused unless gate=passed
+  uv run atlas prompts list                                   # every version and its status
+  ```
+
+- **A/B in production:** with `prompt_ab: {id: v003_rag, a: 1.0.0, b: 1.1.0, split: 0.1}` in the
+  API's config:
+  - Each request goes to `b` with probability 0.1. The choice comes from a hash of the request
+    id, so it's deterministic.
+  - The chosen version is returned as `prompt_version`, counted in
+    `atlas_prompt_ab_total{prompt=...}`, and recorded in the trace (each version's pipeline is
+    traced with its own prompt id).
+  - To compare offline: `uv run atlas ls prompt-experiment --id v003_rag --a 1.0.0 --b 1.1.0`
+    runs both on the LangSmith dataset.
+- **Test:** `uv run pytest tests/test_prompt_versioning.py`
+- **Expected:** `5 passed`
+
 
