@@ -44,14 +44,37 @@ stage can be checked out, run and tested on its own.
 | v1.2 | distributed deployment: services, Compose, Helm/kind, gateway, queue, cache, load tests |
 | v1.3 | harness: eval gate, prompt lifecycle, context budgets, safety, fallback, observability, red team, canary |
 
+## Using Atlas: the user guide
+
+**[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** is the one place for running and using Atlas:
+- setup, and starting each service
+- the chat page and example prompts
+- every HTTP endpoint and its parameters
+- the MCP servers and tools
+- every database schema and data file
+- the environment variables, and troubleshooting
+
+The quickest way to start chatting needs only Ollama; no Docker and no GPU:
+
+```powershell
+uv sync --all-extras
+ollama pull llama3.2:3b
+$env:ATLAS_CONFIG = "configs/rag.yaml"; uv run atlas serve api --port 8000
+```
+
+Then open http://localhost:8000/ for the chat page, or http://localhost:8000/docs for the
+interactive API.
+
 ## Setup
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
    (Windows: `winget install --id astral-sh.uv -e`).
-2. Install dependencies (uv creates `.venv` with Python 3.11, pinned in `.python-version`):
+2. Install dependencies (uv creates `.venv` with Python 3.11, pinned in `.python-version`).
+   `--all-extras` includes the optional model libraries (torch, transformers,
+   sentence-transformers) and locust; plain `uv sync` removes them.
 
    ```bash
-   uv sync
+   uv sync --all-extras
    ```
 
 3. Create your local env file and fill in the keys you need:
