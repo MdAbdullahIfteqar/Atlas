@@ -49,3 +49,6 @@ deploy/helm/atlas/Chart.lock
 data/production_sample.jsonl
 data/feedback.jsonl
 data/canary.db
+
+# Personal configs (e.g. a debug LLM): configs/<name>.local.yaml
+configs/*.local.yaml

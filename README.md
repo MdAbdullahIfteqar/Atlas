@@ -95,6 +95,189 @@ skipped by default. Select them with `-m`:
 | `uv run pytest -m network` | internet access or API keys |
 | `uv run pytest -m slow` | small model downloads or more than 10 s |
 
+## Debug mode: services in Docker, the API in VS Code
+
+Run every backing service in Docker and only the API on your machine, under the VS Code
+debugger, so you can step through a request line by line. Run the commands in PowerShell from
+the repo root, with Docker Desktop running.
+
+### 1. Start the backing services
+
+```powershell
+make docker-deps
+```
+
+This starts these services, each published on `127.0.0.1` only:
+
+| Service | Address |
+|---|---|
+| embed | `127.0.0.1:8001` |
+| rerank | `127.0.0.1:8002` |
+| Redis | `127.0.0.1:6379` |
+| Postgres | `127.0.0.1:5434` |
+| Milvus | `127.0.0.1:19531` |
+| MLflow | `127.0.0.1:5001` |
+| Ollama | `127.0.0.1:11435` |
+| MCP retrieval | `127.0.0.1:8765` |
+| MCP notes | `127.0.0.1:8766` |
+
+It runs everything except the `api` container. It then waits until embed and rerank are ready.
+
+On the first run, Docker pulls the Ollama model and loads Milvus from the FAISS index, which takes
+a few minutes. With an NVIDIA GPU, Ollama runs on it.
+
+To check the services:
+
+```powershell
+make docker-ps
+```
+
+To follow their logs (Ctrl-C to stop):
+
+```powershell
+make docker-logs
+```
+
+### 2. Run the API under the debugger
+
+1. In VS Code, open **Run and Debug** (Ctrl+Shift+D).
+2. Pick **Atlas: API server (Docker services)**.
+3. Press **F5**.
+
+The API listens on http://127.0.0.1:8000. The launch config in
+[.vscode/launch.json](.vscode/launch.json) runs `python -m atlas.cli serve api` with
+`ATLAS_CONFIG=configs/default.yaml`, and points every service URL at the ports above. It also
+loads `.env`; the values in the launch config win over `.env`.
+
+Useful places for breakpoints:
+- `ask` in [atlas/services/api/app.py](atlas/services/api/app.py): the `/v1/ask` request.
+- `deps_from_env` in the same file: start-up, where the config, retriever and LLM are built.
+- [atlas/rag/pipeline.py](atlas/rag/pipeline.py): retrieve, then prompt, then the LLM call.
+
+Send a request from a second terminal:
+
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/v1/ask -ContentType application/json -Body '{"question": "What is HER2?"}'
+```
+
+The first request after a cold start can time out while the models load; the next one answers in
+about 10 s. Use `127.0.0.1`, not `localhost`: on Windows, `localhost` tries IPv6 first, which adds
+about 2 s to every call. You can also open http://127.0.0.1:8000/docs to try every endpoint.
+
+Other launch configs in the same list:
+
+| Launch config | What it debugs |
+|---|---|
+| Atlas: API server | The API with `configs/rag.yaml`: FAISS and Ollama on the host, no Docker needed |
+| Atlas: embed service (8001) | The embedding service on your machine |
+| Atlas: rerank service (8002) | The reranker service on your machine |
+| Atlas: CLI command | Any `atlas` command; it asks for the arguments, e.g. `ask "What is HER2?"` |
+| Atlas: current test file | pytest on the open file, stopping at the first failure |
+
+If you debug embed or rerank on your machine, stop the matching container first, because both
+use the same port:
+
+```powershell
+docker compose -f deploy/compose.full.yml stop embed
+```
+
+### 3. Change the LLM
+
+The API builds its LLM once, at start-up, from the `llm:` block of `ATLAS_CONFIG`. To change the
+LLM, change the config and then restart the debugger with **Ctrl+Shift+F5**. The `variant` field
+of `/v1/ask` is only a label: it does not choose the model.
+
+**Another Ollama model.** Pull the model into the Ollama container:
+
+```powershell
+docker compose -f deploy/compose.full.yml --profile cpu exec ollama ollama pull qwen2.5:3b
+```
+
+Then add it to the `env` of the launch config:
+
+```jsonc
+"env": {
+  "ATLAS_CONFIG": "configs/default.yaml",
+  "OLLAMA_MODEL": "qwen2.5:3b",
+  ...
+}
+```
+
+`configs/default.yaml` reads `${OLLAMA_MODEL:-llama3.2:3b}`, so nothing else changes. To see
+which models are pulled:
+
+```powershell
+docker compose -f deploy/compose.full.yml --profile cpu exec ollama ollama list
+```
+
+**Ollama installed on your machine** instead of the container: set
+`"OLLAMA_URL": "http://127.0.0.1:11434"` in the launch config.
+
+**Another backend, or more settings.** Use this for vLLM, llama.cpp, `temperature` or
+`max_tokens`. Create a config that extends the default and replaces only the `llm:` block. Name
+it `configs/<name>.local.yaml`; git ignores those files.
+
+```yaml
+# configs/debug.local.yaml
+extends: default.yaml             # retrieval, prompt and the rest come from default.yaml
+llm:
+  backend: llamacpp               # ollama | vllm | llamacpp | transformers
+  model: Llama-3.2-3B-Instruct-Q4_K_M
+  base_url: http://127.0.0.1:8080/v1
+  temperature: 0.2
+  max_tokens: 1024
+```
+
+Then set `"ATLAS_CONFIG": "configs/debug.local.yaml"` in the launch config.
+
+`extends:` merges nested blocks key by key, so you only need the keys you change. Start the model
+server first:
+- llama.cpp: `llama-server`, which listens on 8080 in this example.
+- vLLM: `scripts/serve_vllm.sh`. It listens on 8000 by default, the same port as the API, so give
+  it another port.
+
+The `llm:` blocks in [configs/vllm.yaml](configs/vllm.yaml),
+[configs/llamacpp_q4.yaml](configs/llamacpp_q4.yaml) and
+[configs/variants/v2_ollama.yaml](configs/variants/v2_ollama.yaml) are ready to copy. The last one
+is the fine-tuned `atlas-lora` model.
+
+The `x-atlas-model` response header names the model that answered:
+
+```powershell
+(Invoke-WebRequest -Method Post http://127.0.0.1:8000/v1/ask -ContentType application/json -Body '{"question": "What is HER2?"}' -UseBasicParsing).Headers['x-atlas-model']
+```
+
+### 4. Stop everything
+
+1. In VS Code, stop the debugger with **Shift+F5**.
+2. Stop and remove the containers:
+
+   ```powershell
+   make stack-down
+   ```
+
+The named volumes are kept: the Milvus data, the pulled Ollama models, Postgres and MLflow. The
+next `make docker-deps` therefore starts faster and skips the Milvus load.
+
+To pause the containers without removing them:
+
+```powershell
+docker compose -f deploy/compose.full.yml -f deploy/compose.deps.yml --profile cpu --profile milvus stop
+```
+
+To also free the memory that Docker and WSL hold, quit Docker Desktop, then run:
+
+```powershell
+wsl --shutdown
+```
+
+To wipe the data too, add `-v`. This deletes the volumes: Milvus reloads from FAISS, and the
+Ollama models download again.
+
+```powershell
+docker compose -f deploy/compose.full.yml --profile cpu --profile milvus down -v
+```
+
 ## Stage 0 — Project skeleton and tracking
 
 ### Repo skeleton
